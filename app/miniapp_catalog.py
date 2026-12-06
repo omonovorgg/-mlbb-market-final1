@@ -191,12 +191,16 @@ async def filtered_listings(request):
         min_win_rate = float(request.query.get("minWinRate", "0") or 0)
         min_skins = int(request.query.get("minSkins", "0") or 0)
         min_heroes = int(request.query.get("minHeroes", "0") or 0)
+        min_collection = int(request.query.get("minCollectionValue", "0") or 0)
+        max_collection = int(request.query.get("maxCollectionValue", "0") or 0)
     except ValueError:
         raise web.HTTPBadRequest(text="Filtr qiymati noto'g'ri")
-    if min_price < 0 or max_price < 0 or min_skins < 0 or min_heroes < 0 or not 0 <= min_win_rate <= 100:
+    if min_price < 0 or max_price < 0 or min_skins < 0 or min_heroes < 0 or min_collection < 0 or max_collection < 0 or not 0 <= min_win_rate <= 100:
         raise web.HTTPBadRequest(text="Filtr chegaradan tashqarida")
     if max_price and min_price > max_price:
         raise web.HTTPBadRequest(text="Minimal narx maksimal narxdan katta")
+    if max_collection and min_collection > max_collection:
+        raise web.HTTPBadRequest(text="Minimal kolleksiya maksimal qiymatdan katta")
     from datetime import datetime
     now = datetime.utcnow()
 
@@ -231,7 +235,12 @@ async def filtered_listings(request):
                 continue
             if max_price and int(listing.price or 0) > max_price:
                 continue
+            collection_value = int(listing.collection_value or 0)
             if win_rate < min_win_rate or int(listing.skin_count or 0) < min_skins or int(listing.hero_count or 0) < min_heroes:
+                continue
+            if min_collection and collection_value < min_collection:
+                continue
+            if max_collection and collection_value > max_collection:
                 continue
             media_count = await session.scalar(select(ListingMedia.id).where(ListingMedia.listing_id == listing.id).limit(1))
             items.append({
@@ -245,7 +254,7 @@ async def filtered_listings(request):
                 "heroCount": int(listing.hero_count or 0),
                 "skinCount": int(listing.skin_count or 0),
                 "winRate": win_rate,
-                "collectionValue": int(listing.collection_value or 0),
+                "collectionValue": collection_value,
                 "mainHero": listing.main_hero or "",
                 "importantSkins": [str(x) for x in owned_skins],
                 "description": listing.description or "",
