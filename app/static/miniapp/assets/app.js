@@ -229,7 +229,9 @@
       emptyState("Buyurtmalar hozircha yo‘q", "Akkaunt sotib olish uchun qidiruvdan e'lon tanlang.", "▤") +
       '<div class="button-row"><button class="btn btn-primary btn-wide" data-tab="market">Akkaunt qidirish</button></div>';
     return '<div class="section-head"><div><p class="eyebrow">YOUR ACTIVITY</p><h1>Buyurtmalar</h1><p class="subtext">To‘lov va buyurtma holatlarini shu yerdan kuzating.</p></div></div>' +
-      state.orders.map(order => '<article class="order-card"><div class="order-top"><div><strong>#' + order.id + ' · ' + esc(order.title) + '</strong><br><small>' + esc(order.role || "BUYER") + '</small></div><span class="status-pill">' + esc(order.status) + '</span></div><div class="order-meta"><span>' + money(order.priceSom || order.priceVr) + '</span><span>' + (order.paymentId ? esc(order.paymentId) : "") + '</span></div></article>').join("");
+      state.orders.map(order => '<article class="order-card"><div class="order-top"><div><strong>#' + order.id + ' · ' + esc(order.title) + '</strong><br><small>BUYER</small></div><span class="status-pill">' + esc(order.status) + '</span></div><div class="order-meta"><span>' + money(order.priceSom || order.priceVr) + '</span><span>' + (order.paymentId ? esc(order.paymentId) : "") + '</span></div>' +
+        (["PENDING_PAYMENT","PAYMENT_SENT"].includes(order.status) ? '<div class="button-row"><button class="btn btn-quiet btn-wide" data-action="cancel-order" data-id="' + order.id + '">Buyurtmani bekor qilish</button></div>' : "") +
+        '</article>').join("");
   }
 
   function authRequired(section) {
@@ -548,10 +550,23 @@
     } catch (error) { toast(error.message || "Qidiruvda xatolik"); }
   }
 
-  async function continueSell() {
-    if (!tg) { toast("E'lon yaratish Telegram bot ichida davom etadi."); return; }
+  function continueBotAction(action) {
+    if (!tg || typeof tg.sendData !== "function") {
+      toast("Bu amalni Telegram bot ichida oching.");
+      return;
+    }
     closeSheet();
-    tg.close();
+    tg.sendData(JSON.stringify({ action: action }));
+  }
+
+  async function cancelOrder(id) {
+    if (!confirm("Buyurtmani bekor qilasizmi?")) return;
+    try {
+      await api("/miniapp/orders/" + id + "/cancel", { method:"POST", body:{} });
+      await refreshOrders();
+      render();
+      toast("Buyurtma bekor qilindi.");
+    } catch (error) { toast(error.message || "Bekor qilish amalga oshmadi"); }
   }
 
   async function adClick(id) {
@@ -624,7 +639,7 @@
     else if (action === "detail") openListingDetail(target.dataset.id);
     else if (action === "buy-listing") startPurchase(target.dataset.id);
     else if (action === "mark-paid") markPaid(target.dataset.id);
-    else if (action === "continue-sell") continueSell();
+    else if (action === "continue-sell") continueBotAction("create_listing");
     else if (action === "ad-click") adClick(target.dataset.id);
     else if (action === "admin") loadAdmin();
     else if (action === "admin-refresh") loadAdmin();
@@ -639,8 +654,10 @@
     else if (action === "vr") openVRSheet();
     else if (action === "diamonds") openPackageSheet();
     else if (action === "help") openHelp();
-    else if (action === "my-listings" || action === "deposit") continueSell();
-    else if (action === "sell-info" || action === "sell-skins" || action === "sell-publish") continueSell();
+    else if (action === "my-listings") continueBotAction("my_listings");
+    else if (action === "deposit") continueBotAction("balance");
+    else if (action === "cancel-order") cancelOrder(target.dataset.id);
+    else if (action === "sell-info" || action === "sell-skins" || action === "sell-publish") continueBotAction("create_listing");
     else if (action === "buy-package") buyPackage(target.dataset.id);
     else if (action === "buy-vr") buyVR();
   }
