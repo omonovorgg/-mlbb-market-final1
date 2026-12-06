@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from pathlib import Path
 
 from aiohttp import web, ClientSession, ClientTimeout
 from aiogram import Bot, Dispatcher
@@ -35,6 +36,14 @@ async def health_server(port: int, dp: Dispatcher, bot: Bot):
 
     app.router.add_get("/", health)
     app.router.add_get("/health", health)
+    static_dir = Path(__file__).resolve().parent / "static" / "miniapp"
+
+    async def miniapp_index(request):
+        return web.FileResponse(static_dir / "index.html")
+
+    app.router.add_get("/miniapp", miniapp_index)
+    app.router.add_get("/miniapp/", miniapp_index)
+    app.router.add_static("/miniapp/assets/", path=str(static_dir / "assets"), name="miniapp_assets")
     register_miniapp_routes(app)
 
     webhook_handler = SimpleRequestHandler(
