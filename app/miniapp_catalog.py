@@ -4,7 +4,7 @@ import re
 from urllib.parse import urlparse
 
 from aiohttp import web
-from sqlalchemy import select, text
+from sqlalchemy import Float, String, cast, func, or_, select, text
 
 from app.config import config
 from app.database.db import async_session
@@ -184,7 +184,10 @@ async def filtered_listings(request):
     q = request.query.get("q", "").strip().lower()
     rank = request.query.get("rank", "").strip().lower()
     peak_rank = request.query.get("peakRank", "").strip().lower()
-    skin_keys = {x for x in request.query.get("skinKeys", "").split(",") if x}
+    raw_skin_keys = [x for x in request.query.get("skinKeys", "").split(",") if x]
+    if len(raw_skin_keys) > 30:
+        raise web.HTTPBadRequest(text="Ko'pi bilan 30 ta skin bo'yicha qidirish mumkin")
+    skin_keys = {_key(x, 40) for x in raw_skin_keys}
     try:
         min_price = int(request.query.get("minPrice", "0") or 0)
         max_price = int(request.query.get("maxPrice", "0") or 0)
@@ -205,12 +208,45 @@ async def filtered_listings(request):
     now = datetime.utcnow()
 
     async with async_session() as session:
-        rows = (await session.execute(
+        statement = (
             select(Listing, User)
             .join(User, User.id == Listing.user_id)
             .where(Listing.status == "ACTIVE", Listing.marketplace_enabled.is_(True))
-            .order_by(Listing.is_top.desc(), Listing.created_at.desc())
-            .limit(300)
+        )
+        if q:
+            pattern = f"%{q}%"
+            statement = statement.where(or_(
+                Listing.current_rank.ilike(pattern),
+                Listing.peak_rank.ilike(pattern),
+                Listing.main_hero.ilike(pattern),
+                Listing.description.ilike(pattern),
+                User.username.ilike(pattern),
+                User.first_name.ilike(pattern),
+            ))
+        if rank:
+            statement = statement.where(Listing.current_rank.ilike(f"%{rank}%"))
+        if peak_rank:
+            statement = statement.where(Listing.peak_rank.ilike(f"%{peak_rank}%"))
+        if skin_keys:
+            for skin_key in skin_keys:
+                statement = statement.where(Listing.important_skins.contains(json.dumps(skin_key)))
+        if min_price:
+            statement = statement.where(Listing.price >= min_price)
+        if max_price:
+            statement = statement.where(Listing.price <= max_price)
+        if min_win_rate:
+            statement = statement.where(func.coalesce(cast(Listing.win_rate, Float), 0.0) >= min_win_rate)
+        if min_skins:
+            statement = statement.where(Listing.skin_count >= min_skins)
+        if min_heroes:
+            statement = statement.where(Listing.hero_count >= min_heroes)
+        if min_collection:
+            statement = statement.where(func.coalesce(Listing.collection_value, 0) >= min_collection)
+        if max_collection:
+            statement = statement.where(func.coalesce(Listing.collection_value, 0) <= max_collection)
+
+        rows = (await session.execute(
+            statement.order_by(Listing.is_top.desc(), Listing.created_at.desc()).limit(300)
         )).all()
         items = []
         for listing, seller in rows:
@@ -220,29 +256,11 @@ async def filtered_listings(request):
                     owned_skins = []
             except (TypeError, ValueError):
                 owned_skins = []
-            owned_set = set(str(x) for x in owned_skins)
-            win_rate = float(listing.win_rate or 0)
-            haystack = f"{listing.current_rank} {listing.peak_rank} {listing.hero_count} {listing.skin_count} {listing.main_hero or ''} {listing.description or ''} {seller.username or ''}".lower()
-            if q and q not in haystack:
-                continue
-            if rank and rank not in str(listing.current_rank or "").lower():
-                continue
-            if peak_rank and peak_rank not in str(listing.peak_rank or "").lower():
-                continue
-            if skin_keys and not skin_keys.issubset(owned_set):
-                continue
-            if min_price and int(listing.price or 0) < min_price:
-                continue
-            if max_price and int(listing.price or 0) > max_price:
-                continue
+            try:
+                win_rate = float(listing.win_rate or 0)
+            except (TypeError, ValueError):
+                win_rate = 0.0
             collection_value = int(listing.collection_value or 0)
-            if win_rate < min_win_rate or int(listing.skin_count or 0) < min_skins or int(listing.hero_count or 0) < min_heroes:
-                continue
-            if min_collection and collection_value < min_collection:
-                continue
-            if max_collection and collection_value > max_collection:
-                continue
-            media_count = await session.scalar(select(ListingMedia.id).where(ListingMedia.listing_id == listing.id).limit(1))
             items.append({
                 "id": listing.id,
                 "title": f"{listing.current_rank} · {listing.hero_count} hero · {listing.skin_count} skin",
@@ -259,7 +277,6 @@ async def filtered_listings(request):
                 "importantSkins": [str(x) for x in owned_skins],
                 "description": listing.description or "",
                 "links": [x for x in (listing.account_links or "").split(",") if x],
-                "hasMedia": media_count is not None,
                 "isTop": bool(listing.is_top),
                 "promo": listing.promo_level if listing.promo_until and listing.promo_until > now else "NONE",
                 "createdAt": listing.created_at.isoformat() if listing.created_at else None
