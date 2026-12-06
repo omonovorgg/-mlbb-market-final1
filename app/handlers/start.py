@@ -9,6 +9,7 @@ from app.database.db import async_session
 from app.database.repository import AdminRepo
 from app.services.giveaway_service import giveaway_service
 from app.database.models import Giveaway
+from app.handlers.listing_create import start_create
 
 router = Router(name="start")
 
@@ -92,6 +93,12 @@ async def cmd_start(msg: Message, state: FSMContext):
     if payload.startswith("gw_") and payload[3:].isdigit():
         await state.clear()
         await _send_giveaway_join(msg, int(payload[3:]))
+        return
+    if payload == "create_listing":
+        if not await _is_subscribed(msg.bot, msg.from_user.id):
+            await _send_start(msg, state)
+            return
+        await start_create(msg, state)
         return
     await _send_start(msg, state)
 
