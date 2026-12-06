@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 from urllib.parse import urlparse
@@ -53,12 +54,12 @@ async def catalog(request):
     return _json(request, {
         "heroes": [
             {"key": x["key"], "name": x["name"], "role": x["role"] or "",
-             "image": x["image_data"] or x["image_url"] or ""}
+             "image": (f"/miniapp/catalog/image/hero/{x['key']}" if x["image_data"] else (x["image_url"] or ""))}
             for x in heroes
         ],
         "skins": [
             {"key": x["key"], "heroKey": x["hero_key"], "name": x["name"],
-             "rarity": x["rarity"], "image": x["image_data"] or x["image_url"] or ""}
+             "rarity": x["rarity"], "image": (f"/miniapp/catalog/image/skin/{x['key']}" if x["image_data"] else (x["image_url"] or ""))}
             for x in skins
         ]
     })
@@ -79,13 +80,13 @@ async def admin_catalog(request):
     return _json(request, {
         "heroes": [
             {"key": x["key"], "name": x["name"], "role": x["role"] or "",
-             "image": x["image_data"] or x["image_url"] or "", "active": bool(x["active"]),
+             "image": (f"/miniapp/catalog/image/hero/{x['key']}" if x["image_data"] else (x["image_url"] or "")), "active": bool(x["active"]),
              "sortOrder": x["sort_order"]}
             for x in heroes
         ],
         "skins": [
             {"key": x["key"], "heroKey": x["hero_key"], "name": x["name"],
-             "rarity": x["rarity"], "image": x["image_data"] or x["image_url"] or "",
+             "rarity": x["rarity"], "image": (f"/miniapp/catalog/image/skin/{x['key']}" if x["image_data"] else (x["image_url"] or "")),
              "active": bool(x["active"]), "sortOrder": x["sort_order"]}
             for x in skins
         ]
@@ -249,8 +250,37 @@ async def filtered_listings(request):
         return _json(request, {"items": items})
 
 
+
+async def catalog_image(request):
+    kind = request.match_info["kind"]
+    key = _key(request.match_info["key"], 40)
+    if kind == "hero":
+        query = text("SELECT image_data FROM mlbb_heroes WHERE key=:key AND active=TRUE")
+    elif kind == "skin":
+        query = text("SELECT image_data FROM mlbb_skins WHERE key=:key AND active=TRUE")
+    else:
+        raise web.HTTPNotFound()
+    async with async_session() as session:
+        data_uri = await session.scalar(query, {"key": key})
+    if not data_uri or "," not in data_uri:
+        raise web.HTTPNotFound()
+    header, encoded = data_uri.split(",", 1)
+    mime = header[5:].split(";", 1)[0]
+    if mime not in {"image/png", "image/jpeg", "image/webp"}:
+        raise web.HTTPNotFound()
+    try:
+        binary = base64.b64decode(encoded, validate=True)
+    except Exception:
+        raise web.HTTPNotFound()
+    return web.Response(
+        body=binary,
+        content_type=mime,
+        headers={"Cache-Control": "public, max-age=86400"}
+    )
+
 def register_catalog_routes(app):
     app.router.add_get("/miniapp/catalog", catalog)
+    app.router.add_get("/miniapp/catalog/image/{kind}/{key}", catalog_image)
     app.router.add_get("/miniapp/admin/catalog", admin_catalog)
     app.router.add_post("/miniapp/admin/catalog/hero", save_hero)
     app.router.add_post("/miniapp/admin/catalog/skin", save_skin)
