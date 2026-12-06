@@ -2,6 +2,8 @@ from aiogram import Router, F
 from aiogram.filters import StateFilter
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
+import json
+from sqlalchemy import text
 from app.states.states import ListingCreate
 from app.keyboards.user_kb import (
     cancel_kb, deal_type_kb, ranks_kb, links_kb, media_done_kb, preview_kb,
@@ -39,11 +41,117 @@ def _empty_draft() -> dict:
         "win_rate": None,
         "main_hero": None,
         "collection_value": None,
+        "important_skins": [],
         "account_links": [],
         "media": [],  # list of (type, file_id)
         "price": None,
         "description": None,
     }
+
+
+
+async def _skin_hero_keyboard():
+    async with async_session() as session:
+        rows = (await session.execute(text(
+            "SELECT key, name FROM mlbb_heroes WHERE active=TRUE ORDER BY sort_order, name"
+        ))).all()
+    if not rows:
+        return None
+    buttons = []
+    row = []
+    for key, name in rows:
+        row.append(InlineKeyboardButton(text=f"🦸 {name}", callback_data=f"skinhero:{key}"))
+        if len(row) == 2:
+            buttons.append(row)
+            row = []
+    if row:
+        buttons.append(row)
+    buttons.append([InlineKeyboardButton(text="✅ Tanlovni yakunlash", callback_data="skin_finish")])
+    buttons.append([InlineKeyboardButton(text="O'tkazib yuborish", callback_data="skin_skip")])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+async def _skin_picker(hero_key: str, selected: list[str]):
+    async with async_session() as session:
+        hero = (await session.execute(
+            text("SELECT name FROM mlbb_heroes WHERE key=:key AND active=TRUE"),
+            {"key": hero_key}
+        )).first()
+        skins = (await session.execute(
+            text("SELECT key, name, rarity FROM mlbb_skins WHERE hero_key=:key AND active=TRUE ORDER BY sort_order, name"),
+            {"key": hero_key}
+        )).all()
+    rows = []
+    for key, name, rarity in skins:
+        mark = "✅" if key in selected else "▫️"
+        rows.append([InlineKeyboardButton(
+            text=f"{mark} {name}"[:60],
+            callback_data=f"skin_toggle:{key}"
+        )])
+    rows.append([InlineKeyboardButton(text="⬅️ Boshqa hero", callback_data="skin_done_hero")])
+    rows.append([InlineKeyboardButton(text="✅ Tanlovni yakunlash", callback_data="skin_finish")])
+    title = hero[0] if hero else hero_key
+    note = f"🦸 <b>{title}</b> — sizda bor muhim skinlarni belgilang."
+    if not skins:
+        note += "\n\nBu hero uchun skin hali katalogga qo'shilmagan."
+    return note, InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.callback_query(F.data.startswith("skinhero:"), StateFilter(ListingCreate.skin_hero))
+async def choose_skin_hero(cb: CallbackQuery, state: FSMContext):
+    hero_key = cb.data.split(":", 1)[1]
+    await state.update_data(current_skin_hero=hero_key)
+    await state.set_state(ListingCreate.important_skins)
+    data = await state.get_data()
+    note, markup = await _skin_picker(hero_key, data["draft"].get("important_skins", []))
+    await safe_edit(cb, note, reply_markup=markup)
+    await safe_answer(cb)
+
+
+@router.callback_query(F.data.startswith("skin_toggle:"), StateFilter(ListingCreate.important_skins))
+async def toggle_important_skin(cb: CallbackQuery, state: FSMContext):
+    skin_key = cb.data.split(":", 1)[1]
+    data = await state.get_data()
+    draft = data["draft"]
+    selected = draft.setdefault("important_skins", [])
+    if skin_key in selected:
+        selected.remove(skin_key)
+    else:
+        if len(selected) >= 30:
+            await safe_answer(cb, "Bir e'londa ko'pi bilan 30 ta muhim skin tanlash mumkin.", show_alert=True)
+            return
+        selected.append(skin_key)
+    await state.update_data(draft=draft)
+    note, markup = await _skin_picker(data.get("current_skin_hero", ""), selected)
+    await safe_edit(cb, note, reply_markup=markup)
+    await safe_answer(cb)
+
+
+@router.callback_query(F.data == "skin_done_hero", StateFilter(ListingCreate.important_skins))
+async def skin_done_hero(cb: CallbackQuery, state: FSMContext):
+    await state.set_state(ListingCreate.skin_hero)
+    markup = await _skin_hero_keyboard()
+    await safe_edit(cb, "🦸 Yana hero tanlaysizmi? Muhim skinlarni belgilang:", reply_markup=markup)
+    await safe_answer(cb)
+
+
+async def _finish_skin_selection(message_or_callback, state: FSMContext):
+    data = await state.get_data()
+    await state.set_state(ListingCreate.account_links)
+    await state.update_data(current_skin_hero=None, draft=data["draft"])
+    text_out = "🔗 <b>Akkauntda bog'langan xizmatlarni belgilang:</b>"
+    if data["draft"].get("important_skins"):
+        text_out += f"\n✅ {len(data['draft']['important_skins'])} ta muhim skin tanlandi."
+    if isinstance(message_or_callback, CallbackQuery):
+        await safe_edit(message_or_callback, text_out, reply_markup=links_kb([]))
+        await safe_answer(message_or_callback)
+    else:
+        await message_or_callback.answer(text_out, reply_markup=links_kb([]))
+
+
+@router.callback_query(F.data.in_({"skin_finish", "skin_skip"}), StateFilter(ListingCreate.skin_hero, ListingCreate.important_skins))
+async def finish_skin_selection(cb: CallbackQuery, state: FSMContext):
+    await _finish_skin_selection(cb, state)
 
 
 @router.message(F.text == "➕ E'LON BERISH")
@@ -180,11 +288,19 @@ async def set_collection_value(msg: Message, state: FSMContext):
     if await _preview_edit_done(state):
         await msg.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
         return
-    await state.set_state(ListingCreate.account_links)
-    await msg.answer(
-        "9️⃣ Akkauntda <b>bog'langan</b> xizmatlarni belgilang:",
-        reply_markup=links_kb([])
-    )
+    await state.set_state(ListingCreate.skin_hero)
+    skin_markup = await _skin_hero_keyboard()
+    if skin_markup:
+        await msg.answer(
+            "9️⃣ <b>Muhim skinlar</b>\nHero tanlang va akkauntda mavjud skinlarni belgilang. Bu qidiruvda akkauntingizni aniqroq topishga yordam beradi.",
+            reply_markup=skin_markup
+        )
+    else:
+        await state.set_state(ListingCreate.account_links)
+        await msg.answer(
+            "🔗 <b>Akkauntda bog'langan xizmatlarni belgilang:</b>",
+            reply_markup=links_kb([])
+        )
 
 
 @router.callback_query(F.data.startswith("link_toggle:"), StateFilter(ListingCreate.account_links))
@@ -400,6 +516,7 @@ async def publish(cb: CallbackQuery, state: FSMContext):
             win_rate=draft["win_rate"],
             main_hero=draft["main_hero"],
             collection_value=draft["collection_value"],
+            important_skins=json.dumps(draft.get("important_skins", [])),
             account_links=draft["account_links"],
             price=draft["price"],
             description=draft["description"] or "",
@@ -452,7 +569,9 @@ async def publish_marketplace(cb: CallbackQuery, state: FSMContext):
             cb.from_user.id,
             current_rank=draft["current_rank"], peak_rank=draft["peak_rank"],
             hero_count=draft["hero_count"], skin_count=draft["skin_count"],
-            account_links=draft["account_links"], price=draft["price"],
+            account_links=draft["account_links"],
+            important_skins=json.dumps(draft.get("important_skins", [])),
+            price=draft["price"],
             description=draft["description"] or ""
         )
         await listing_service.save_media(listing.id, draft["media"])
