@@ -80,6 +80,7 @@ class Config:
     db_url: str = _db_url()
     port: int = int(os.getenv("PORT", "8080"))
     webhook_url: str = os.getenv("WEBHOOK_URL", "")
+    webapp_url: str = os.getenv("WEBAPP_URL", "https://mlbb-market-bot.onrender.com/miniapp")
     start_image_file_id: str = os.getenv("START_IMAGE_FILE_ID", "")
     start_welcome_text: str = os.getenv(
         "START_WELCOME_TEXT",
