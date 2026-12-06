@@ -1,12 +1,13 @@
 from aiogram.types import (
-    ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+    ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 )
-from app.config import RANK_OPTIONS, LINK_OPTIONS
+from app.config import RANK_OPTIONS, LINK_OPTIONS, config
 from typing import List
 
 
 def main_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     rows = [
+        [KeyboardButton(text="🚀 MINI APP", web_app=WebAppInfo(url=config.webapp_url))],
         [KeyboardButton(text="➕ E'LON BERISH")],
         [KeyboardButton(text="🔎 AKKAUNTLAR QIDIRISH"), KeyboardButton(text="📋 E'LONLARIM")],
         [KeyboardButton(text="🔥 TOP E'LONLAR"), KeyboardButton(text="💰 BALANS")],
