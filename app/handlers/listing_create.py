@@ -137,6 +137,15 @@ async def skin_done_hero(cb: CallbackQuery, state: FSMContext):
 
 async def _finish_skin_selection(message_or_callback, state: FSMContext):
     data = await state.get_data()
+    if data.get("editing_preview_field"):
+        await state.update_data(editing_preview_field=None, current_skin_hero=None)
+        await state.set_state(ListingCreate.preview)
+        if isinstance(message_or_callback, CallbackQuery):
+            await safe_edit(message_or_callback, format_listing_preview(data["draft"]), reply_markup=preview_kb())
+            await safe_answer(message_or_callback)
+        else:
+            await message_or_callback.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
+        return
     await state.set_state(ListingCreate.account_links)
     await state.update_data(current_skin_hero=None, draft=data["draft"])
     text_out = "🔗 <b>Akkauntda bog'langan xizmatlarni belgilang:</b>"
@@ -466,6 +475,14 @@ async def edit_field(cb: CallbackQuery, state: FSMContext):
     elif field == "collection_value":
         await state.set_state(ListingCreate.collection_value)
         await safe_edit(cb, "💎 Yangi kolleksiya qiymati:", reply_markup=cancel_kb())
+    elif field == "important_skins":
+        await state.set_state(ListingCreate.skin_hero)
+        markup = await _skin_hero_keyboard()
+        if markup:
+            await safe_edit(cb, "🌟 Muhim skinlarni yangilang:", reply_markup=markup)
+        else:
+            await safe_edit(cb, "Skin katalogi hali to'ldirilmagan.", reply_markup=preview_kb())
+            await state.set_state(ListingCreate.preview)
     elif field == "hero_count":
         await state.set_state(ListingCreate.hero_count)
         await safe_edit(cb, "🦸 Hero sonini kiriting:", reply_markup=cancel_kb())
