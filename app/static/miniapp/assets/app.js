@@ -383,8 +383,27 @@
     return '<div class="section-head"><div><p class="eyebrow">CONTROL CENTER</p><h1>Admin panel</h1><p class="subtext">Hero va skin katalogini boshqaring, rasmlarni yuklang.</p></div></div>' +
       '<div class="stat-grid"><div class="stat-card"><strong>' + num(stats.users) + '</strong><small>Foydalanuvchilar</small></div><div class="stat-card"><strong>' + num(stats.activeListings) + '</strong><small>Faol e’lonlar</small></div><div class="stat-card"><strong>' + num((state.adminCatalog && state.adminCatalog.skins || []).length) + '</strong><small>Skinlar</small></div></div>' +
       '<div class="admin-card"><strong style="font-size:12px">Asset Library</strong><p class="form-note" style="margin:5px 0 10px">Faqat haqiqiy MLBB o‘yin rasmlaridan foydalaning. Rasm yuklang yoki HTTPS rasm URL kiriting. Katta fayllar avtomatik WebP formatiga siqiladi.</p><div class="button-row" style="margin-top:0"><button class="btn btn-primary" data-action="admin-add-hero">＋ Hero qo‘shish</button><button class="btn btn-secondary" data-action="admin-add-skin">＋ Skin qo‘shish</button></div></div>' +
-      '<div class="section-head"><div><p class="eyebrow">CATALOG</p><h2>Hero va skinlar</h2></div><button class="text-link" data-action="admin-refresh">Yangilash ↻</button></div>' +
+      '<div class="section-head"><div><p class="eyebrow">ORDERS</p><h2>To‘lov tekshiruvlari</h2></div><button class="text-link" data-action="admin-refresh">Yangilash ↻</button></div>' +
+      adminOrderRows() +
+      '<div class="section-head"><div><p class="eyebrow">CATALOG</p><h2>Hero va skinlar</h2></div></div>' +
       adminCatalogRows();
+  }
+
+  function adminOrderRows() {
+    const rows = state.adminOrders || [];
+    if (!rows.length) return emptyState("Tekshiriladigan buyurtma yo‘q","Yangi to‘lov yuborilganda shu yerda ko‘rinadi.","✓");
+    return rows.map(order => '<article class="order-card"><div class="order-top"><div><strong>#' + order.id + ' · ' + esc(order.title) + '</strong><br><small>Buyer: ' + esc(order.buyer) + ' · ID ' + esc(order.buyerId) + '</small></div><span class="status-pill">' + esc(order.status) + '</span></div><div class="order-meta"><strong>' + money(order.priceSom) + '</strong><span>' + esc(order.paymentId || "") + '</span></div><div class="button-row"><button class="btn btn-danger" data-action="admin-order-reject" data-id="' + order.id + '">Rad etish</button><button class="btn btn-primary" data-action="admin-order-confirm" data-id="' + order.id + '">Tasdiqlash</button></div></article>').join("");
+  }
+
+  async function adminOrderAction(id, action) {
+    if (!confirm(action === "confirm" ? "To‘lovni tasdiqlaysizmi?" : "Buyurtmani rad etasizmi?")) return;
+    try {
+      await api("/miniapp/admin/orders/" + id, { method:"POST", body:{ action:action } });
+      state.adminOrders = (await api("/miniapp/admin/orders")).items || [];
+      state.adminStats = await api("/miniapp/admin");
+      render();
+      toast(action === "confirm" ? "Buyurtma tasdiqlandi." : "Buyurtma rad etildi.");
+    } catch (error) { toast(error.message || "Amal bajarilmadi"); }
   }
 
   function adminCatalogRows() {
@@ -613,6 +632,8 @@
     else if (action === "admin-add-skin") skinForm();
     else if (action === "admin-delete-hero") hideCatalogItem("hero", target.dataset.key);
     else if (action === "admin-delete-skin") hideCatalogItem("skin", target.dataset.key);
+    else if (action === "admin-order-confirm") adminOrderAction(target.dataset.id, "confirm");
+    else if (action === "admin-order-reject") adminOrderAction(target.dataset.id, "reject");
     else if (action === "orders") setTab("orders");
     else if (action === "profile") setTab("profile");
     else if (action === "vr") openVRSheet();
