@@ -8,7 +8,7 @@ from sqlalchemy import Float, cast, func, or_, select, text
 
 from app.config import config
 from app.database.db import async_session
-from app.database.models import Listing, ListingMedia, User
+from app.database.models import Listing, ListingMedia, User, ChannelPost
 from app.miniapp_api import _check_admin, _init_user, _json
 
 
@@ -20,6 +20,18 @@ def _key(value: str, maximum: int = 32) -> str:
     if not value or len(value) > maximum:
         raise web.HTTPBadRequest(text=f"Key 1-{maximum} ta belgidan iborat bo'lishi kerak")
     return value
+
+
+def _channel_post_url(channel_id, message_id):
+    if not message_id:
+        return ""
+    username = (config.channel_username or "").strip().lstrip("@")
+    if username:
+        return f"https://t.me/{username}/{int(message_id)}"
+    raw_id = str(channel_id or "")
+    if raw_id.startswith("-100"):
+        return f"https://t.me/c/{raw_id[4:]}/{int(message_id)}"
+    return ""
 
 
 def _image_fields(body):
@@ -250,6 +262,12 @@ async def filtered_listings(request):
         )).all()
         items = []
         for listing, seller in rows:
+            channel_post = await session.scalar(
+                select(ChannelPost).where(ChannelPost.listing_id == listing.id)
+            )
+            channel_url = _channel_post_url(
+                channel_post.channel_id, channel_post.message_id
+            ) if channel_post else ""
             try:
                 owned_skins = json.loads(listing.important_skins or "[]")
                 if not isinstance(owned_skins, list):
@@ -279,7 +297,8 @@ async def filtered_listings(request):
                 "links": [x for x in (listing.account_links or "").split(",") if x],
                 "isTop": bool(listing.is_top),
                 "promo": listing.promo_level if listing.promo_until and listing.promo_until > now else "NONE",
-                "createdAt": listing.created_at.isoformat() if listing.created_at else None
+                "createdAt": listing.created_at.isoformat() if listing.created_at else None,
+                "channelUrl": channel_url
             })
         return _json(request, {"items": items})
 
