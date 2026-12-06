@@ -1,0 +1,654 @@
+(() => {
+  "use strict";
+
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    try { tg.setHeaderColor("#090d18"); tg.setBackgroundColor("#090d18"); } catch (_) {}
+  }
+
+  const $ = (selector, root) => (root || document).querySelector(selector);
+  const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+  const money = value => new Intl.NumberFormat("uz-UZ").format(Number(value || 0)) + " so'm";
+  const num = value => new Intl.NumberFormat("uz-UZ").format(Number(value || 0));
+  const esc = value => String(value === undefined || value === null ? "" : value)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const authData = tg && tg.initData ? tg.initData : "";
+  const state = {
+    tab: "home",
+    me: null,
+    catalog: { heroes: [], skins: [] },
+    listings: [],
+    ads: [],
+    orders: [],
+    selectedSkins: [],
+    filters: { q: "", rank: "", minPrice: "", maxPrice: "", minWinRate: "", minSkins: "", minHeroes: "" },
+    sort: "new",
+    detailId: null,
+    orderId: null,
+    adminCatalog: null,
+    adminStats: null,
+    searchTimer: null
+  };
+
+  async function api(path, options) {
+    const opts = Object.assign({ method: "GET", headers: {} }, options || {});
+    if (authData) opts.headers.Authorization = "tma " + authData;
+    if (opts.body && typeof opts.body !== "string") {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(opts.body);
+    }
+    const response = await fetch(path, opts);
+    const raw = await response.text();
+    let data = {};
+    try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { message: raw }; }
+    if (!response.ok) {
+      const message = data.message || data.error || raw || ("HTTP " + response.status);
+      throw new Error(message);
+    }
+    return data;
+  }
+
+  function toast(message) {
+    const node = $("#toast");
+    node.textContent = message;
+    node.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => node.classList.remove("show"), 2600);
+  }
+
+  function openSheet(title, html) {
+    $("#sheet-title").textContent = title;
+    $("#sheet-content").innerHTML = html;
+    $("#sheet").classList.add("open");
+    $("#sheet").setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeSheet() {
+    $("#sheet").classList.remove("open");
+    $("#sheet").setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  function skinByKey(key) {
+    return state.catalog.skins.find(s => s.key === key);
+  }
+  function heroByKey(key) {
+    return state.catalog.heroes.find(h => h.key === key);
+  }
+  function imageOrFallback(image, name, className) {
+    if (image) return '<img class="' + (className || "") + '" src="' + esc(image) + '" alt="' + esc(name) + '" loading="lazy">';
+    return '<div class="' + (className || "skin-art") + '">' + esc((name || "?").slice(0, 1).toUpperCase()) + '</div>';
+  }
+  function rarityClass(rarity) {
+    return "rarity-" + String(rarity || "basic").toLowerCase().replace(/[^a-z]/g, "");
+  }
+  function rarityLabel(rarity) {
+    const labels = { basic:"Basic", elite:"Elite", special:"Special", epic:"Epic", collector:"Collector", legend:"Legend", starlight:"Starlight", zodiac:"Zodiac", collaboration:"Collab", limited:"Limited" };
+    return labels[rarity] || rarity || "Basic";
+  }
+
+  async function loadBase() {
+    try {
+      const requests = [
+        api("/miniapp/catalog").catch(() => ({ heroes: [], skins: [] })),
+        api("/miniapp/v2/listings").catch(() => ({ items: [] })),
+        api("/miniapp/ads?page=home").catch(() => ({ items: [] }))
+      ];
+      if (authData) {
+        requests.push(api("/miniapp/me").catch(() => null));
+        requests.push(api("/miniapp/orders").catch(() => ({ items: [] })));
+      }
+      const result = await Promise.all(requests);
+      state.catalog = result[0] || { heroes: [], skins: [] };
+      state.listings = result[1].items || [];
+      state.ads = result[2].items || [];
+      if (authData) {
+        state.me = result[3] && result[3].user ? result[3].user : null;
+        state.orders = result[4] && result[4].items ? result[4].items : [];
+      }
+      updateTopbar();
+      render();
+    } catch (error) {
+      console.error(error);
+      $("#view").innerHTML = emptyState("Ulanish xatosi", "Internet aloqasini tekshirib, sahifani qayta oching.", "↻");
+    }
+  }
+
+  function updateTopbar() {
+    const user = state.me;
+    $("#top-balance").textContent = user ? num(user.balance) : "Guest";
+    $("#avatar").textContent = user ? String(user.name || user.username || "U").slice(0, 1).toUpperCase() : "?";
+  }
+
+  function emptyState(title, description, icon) {
+    return '<div class="empty-state"><div class="empty-icon">' + (icon || "⌕") + '</div><strong>' + esc(title) + '</strong><p>' + esc(description) + '</p></div>';
+  }
+
+  function adMarkup() {
+    const ad = state.ads.find(a => a.image_url || a.imageUrl) || state.ads[0];
+    if (!ad) return "";
+    const image = ad.image_url || ad.imageUrl || "";
+    const title = ad.title || "MLBB Market";
+    const description = ad.description || "Marketplace yangiliklari va maxsus takliflar";
+    return '<button class="ad-banner" data-action="ad-click" data-id="' + esc(ad.id) + '">' +
+      (image ? '<img src="' + esc(image) + '" alt="">' : '<div class="promo-icon">✦</div>') +
+      '<div><strong>' + esc(title) + '</strong><span>' + esc(description) + '</span></div></button>';
+  }
+
+  function heroTiles() {
+    const heroes = state.catalog.heroes.slice(0, 6);
+    if (!heroes.length) return emptyState("Hero katalogi tayyorlanmoqda", "Admin paneldan tasdiqlangan MLBB hero rasmlari va nomlarini qo‘shish mumkin.", "♢");
+    return '<div class="hero-grid">' + heroes.map(hero =>
+      '<button class="hero-tile" data-action="choose-hero" data-key="' + esc(hero.key) + '">' +
+      (hero.image ? '<img src="' + esc(hero.image) + '" alt="' + esc(hero.name) + '" loading="lazy">' : '<div class="hero-placeholder">' + esc(hero.name.slice(0, 1)) + '</div>') +
+      '<strong>' + esc(hero.name) + '</strong></button>'
+    ).join("") + '</div>';
+  }
+
+  function skinTiles() {
+    const skins = state.catalog.skins.slice(0, 10);
+    if (!skins.length) return emptyState("Skin rasmlari kiritilmagan", "Hozircha skin katalogi bo‘sh. Admin rasm va rarity ma'lumotlarini qo‘shishi mumkin.", "✧");
+    return '<div class="skin-row">' + skins.map(skin =>
+      '<button class="skin-chip" data-action="choose-skin" data-key="' + esc(skin.key) + '">' +
+      imageOrFallback(skin.image, skin.name, skin.image ? "" : "skin-art") +
+      '<strong>' + esc(skin.name) + '</strong><small><span class="rarity ' + rarityClass(skin.rarity) + '">' + esc(rarityLabel(skin.rarity)) + '</span></small></button>'
+    ).join("") + '</div>';
+  }
+
+  function listingCard(listing) {
+    const selected = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
+    const badge = listing.isTop ? '<span class="listing-badge top">✦ TOP</span>' :
+      (listing.promo && listing.promo !== "NONE" ? '<span class="listing-badge top">' + esc(listing.promo) + '</span>' : "");
+    const skins = selected.slice(0, 3).map(s => s.image ? '<img src="' + esc(s.image) + '" alt="' + esc(s.name) + '">' : "").join("");
+    const count = selected.length > 3 ? '<span>+' + (selected.length - 3) + '</span>' : "";
+    return '<button class="listing-card" data-action="detail" data-id="' + listing.id + '">' +
+      '<div class="listing-art">' + badge + '<span class="rank-label">' + esc(listing.rank || "Account") + '</span></div>' +
+      '<div class="listing-content"><h3>' + esc(listing.title) + '</h3>' +
+      '<div class="listing-price">' + money(listing.price) + '</div>' +
+      '<div class="listing-stats"><span>🎯 ' + esc(listing.winRate || 0) + '% WR</span><span>🎨 ' + num(listing.skinCount) + ' skin</span></div>' +
+      (selected.length ? '<div class="listing-skins">' + skins + count + '</div>' : "") +
+      '</div></button>';
+  }
+
+  function renderHome() {
+    const totalSkins = state.catalog.skins.length;
+    const featured = state.listings.slice(0, 4);
+    return '<section class="hero-banner">' +
+      '<p class="eyebrow">NEXT-GEN ACCOUNT MARKETPLACE</p><h1>Kerakli skinli akkauntni <span style="color:var(--cyan)">toping.</span></h1>' +
+      '<p class="subtext">Hero va skin bo‘yicha qidiring. Rank, win rate va kolleksiya qiymatini solishtiring.</p>' +
+      '<div class="button-row"><button class="btn btn-primary" data-tab="market">Akkaunt topish <span>↗</span></button><button class="btn btn-secondary" data-action="open-skin-finder">Skin tanlash</button></div>' +
+      '<span class="hero-glow-word">MLBB</span></section>' +
+      '<div class="stat-grid"><div class="stat-card"><strong class="stat-accent">' + num(state.listings.length) + '</strong><small>Faol akkauntlar</small></div>' +
+      '<div class="stat-card"><strong>' + num(state.catalog.heroes.length) + '</strong><small>Hero katalogi</small></div>' +
+      '<div class="stat-card"><strong>' + num(totalSkins) + '</strong><small>Skin katalogi</small></div></div>' +
+      adMarkup() +
+      '<div class="section-head"><div><p class="eyebrow">EXPLORE</p><h2>Hero bo‘yicha toping</h2><p class="subtext">Hero tanlang, keyin kerakli skinlarni belgilang</p></div><button class="text-link" data-action="open-skin-finder">Barchasi ↗</button></div>' +
+      heroTiles() +
+      '<div class="section-head"><div><p class="eyebrow">SKIN COLLECTION</p><h2>Skinlar katalogi</h2></div><button class="text-link" data-action="open-skin-finder">Tanlash ↗</button></div>' +
+      skinTiles() +
+      '<div class="section-head"><div><p class="eyebrow">JUST LISTED</p><h2>Yangi akkauntlar</h2></div><button class="text-link" data-tab="market">Hammasi ↗</button></div>' +
+      (featured.length ? '<div class="listing-grid">' + featured.map(listingCard).join("") + '</div>' : emptyState("Hali e'lon yo‘q", "Birinchi akkaunt e'lonlari joylangach shu yerda ko‘rinadi.", "◈"));
+  }
+
+  function filterTags() {
+    const tags = [];
+    if (state.selectedSkins.length) tags.push(state.selectedSkins.length + " ta skin");
+    if (state.filters.rank) tags.push(state.filters.rank);
+    if (state.filters.minWinRate) tags.push("WR ≥ " + state.filters.minWinRate + "%");
+    if (state.filters.minPrice || state.filters.maxPrice) tags.push("Narx bo‘yicha");
+    if (state.filters.minSkins) tags.push("Skin ≥ " + state.filters.minSkins);
+    return tags.length ? '<div class="filter-summary">' + tags.map(t => '<span class="filter-tag">' + esc(t) + '</span>').join("") + '</div>' : "";
+  }
+
+  function sortedListings() {
+    let items = state.listings.slice();
+    if (state.sort === "cheap") items.sort((a,b) => Number(a.price)-Number(b.price));
+    if (state.sort === "expensive") items.sort((a,b) => Number(b.price)-Number(a.price));
+    if (state.sort === "winrate") items.sort((a,b) => Number(b.winRate)-Number(a.winRate));
+    return items;
+  }
+
+  function renderMarket() {
+    const items = sortedListings();
+    return '<div class="section-head" style="margin-top:2px"><div><p class="eyebrow">ACCOUNT FINDER</p><h1 style="font-size:29px">Akkaunt qidirish</h1><p class="subtext">Kerakli skinlarni tanlang — mos akkauntlarni saralaymiz.</p></div></div>' +
+      '<div class="search-bar"><input id="market-query" class="search-input" value="' + esc(state.filters.q) + '" placeholder="Rank, hero yoki sotuvchi..." autocomplete="off"><button class="filter-button" data-action="filters">☷</button></div>' +
+      filterTags() +
+      '<div class="results-meta"><span>' + num(items.length) + ' ta natija</span><select id="sort-select" class="sort-select"><option value="new"' + (state.sort==="new"?" selected":"") + '>Yangi e’lonlar</option><option value="cheap"' + (state.sort==="cheap"?" selected":"") + '>Arzon narx</option><option value="expensive"' + (state.sort==="expensive"?" selected":"") + '>Qimmat narx</option><option value="winrate"' + (state.sort==="winrate"?" selected":"") + '>Yuqori Win Rate</option></select></div>' +
+      (items.length ? '<div class="listing-grid">' + items.map(listingCard).join("") + '</div>' : emptyState("Mos akkaunt topilmadi", "Filtrlarni yengillashtiring yoki keyinroq qayta qidiring.", "⌕")) +
+      '<div style="height:18px"></div>';
+  }
+
+  function renderOrders() {
+    if (!authData) return authRequired("Buyurtmalar");
+    if (!state.orders.length) return '<div class="section-head"><div><p class="eyebrow">YOUR ACTIVITY</p><h1>Buyurtmalar</h1></div></div>' +
+      emptyState("Buyurtmalar hozircha yo‘q", "Akkaunt sotib olish uchun qidiruvdan e'lon tanlang.", "▤") +
+      '<div class="button-row"><button class="btn btn-primary btn-wide" data-tab="market">Akkaunt qidirish</button></div>';
+    return '<div class="section-head"><div><p class="eyebrow">YOUR ACTIVITY</p><h1>Buyurtmalar</h1><p class="subtext">To‘lov va buyurtma holatlarini shu yerdan kuzating.</p></div></div>' +
+      state.orders.map(order => '<article class="order-card"><div class="order-top"><div><strong>#' + order.id + ' · ' + esc(order.title) + '</strong><br><small>' + esc(order.role || "BUYER") + '</small></div><span class="status-pill">' + esc(order.status) + '</span></div><div class="order-meta"><span>' + money(order.priceSom || order.priceVr) + '</span><span>' + (order.paymentId ? esc(order.paymentId) : "") + '</span></div></article>').join("");
+  }
+
+  function authRequired(section) {
+    return '<div class="section-head"><div><p class="eyebrow">TELEGRAM SESSION</p><h1>' + esc(section) + '</h1></div></div>' +
+      emptyState("Telegram ichida oching", "Profil va buyurtmalar xavfsizligi uchun Mini App Telegram ichidan ochilishi kerak.", "◎");
+  }
+
+  function renderProfile() {
+    if (!state.me) return authRequired("Profil");
+    const user = state.me;
+    const isAdmin = !!user.admin;
+    return '<section class="profile-card"><div class="profile-head"><div class="profile-avatar">' + esc(String(user.name || user.username || "U").slice(0,1).toUpperCase()) + '</div><div><strong>' + esc(user.name || user.username || "MLBB Player") + '</strong><span>@' + esc(user.username || "telegram-user") + '</span></div></div>' +
+      '<div class="balance-grid"><div class="balance-card"><small>So‘m balansi</small><strong>' + money(user.balance) + '</strong></div><div class="balance-card"><small>VR balans</small><strong style="color:var(--gold)">' + num(user.vr) + ' VR</strong></div><div class="balance-card"><small>Diamond</small><strong>' + num(user.diamonds) + '</strong></div><div class="balance-card"><small>Game coin</small><strong>' + num(user.coins) + '</strong></div></div></section>' +
+      '<div class="menu-list">' +
+      menuRow("▤","Buyurtmalarim","Sotib olishlar va to‘lov holati","orders") +
+      menuRow("◈","VR balans","Marketplace ichki valyutasi","vr") +
+      menuRow("✦","Diamond paketlari","O‘yin uchun diamond xaridi","diamonds") +
+      menuRow("⌕","Saqlangan qidiruv","Tanlangan skinlar bilan qidiruv","saved-search") +
+      menuRow("ⓘ","Yordam va xavfsizlik","Savdo qoidalari va yordam","help") +
+      (isAdmin ? menuRow("⚙","Admin panel","Katalog, hero va skin rasmlari","admin") : "") +
+      '</div><p class="form-note" style="margin-top:14px">User ID: ' + esc(user.id) + '</p>';
+  }
+
+  function menuRow(icon, title, subtitle, action) {
+    return '<button class="menu-row" data-action="' + action + '"><span class="menu-icon">' + icon + '</span><span><strong>' + esc(title) + '</strong><small>' + esc(subtitle) + '</small></span><span class="chevron">›</span></button>';
+  }
+
+  function renderSell() {
+    return '<section class="hero-banner"><p class="eyebrow">SELL YOUR ACCOUNT</p><h1>Akkauntingizga munosib xaridor toping.</h1><p class="subtext">E’lon joylash botdagi tasdiqlangan oqim orqali amalga oshadi. Rank, statistika, media va muhim skinlarni kiriting.</p><div class="button-row"><button class="btn btn-primary" data-action="continue-sell">Botda e’lon yaratish ↗</button></div><span class="hero-glow-word">SELL</span></section>' +
+      '<div class="section-head"><div><p class="eyebrow">HOW IT WORKS</p><h2>3 ta oddiy qadam</h2></div></div>' +
+      '<div class="menu-list">' +
+      menuRow("01","Akkaunt ma’lumotlari","Rank, hero soni, Win Rate va narx","sell-info") +
+      menuRow("02","Muhim skinlarni belgilang","Hero tanlab, sizdagi skinlarni ko‘rsating","sell-skins") +
+      menuRow("03","Media va tasdiqlash","Rasm/video yuboring va e’lonni tasdiqlang","sell-publish") +
+      '</div><p class="form-note" style="margin-top:13px">E’lon joylash narxi va barcha amallar botda ko‘rsatiladi. Tasdiqlashsiz hech qanday to‘lov olinmaydi.</p>';
+  }
+
+  function render() {
+    const view = $("#view");
+    if (state.tab === "home") view.innerHTML = renderHome();
+    else if (state.tab === "market") view.innerHTML = renderMarket();
+    else if (state.tab === "sell") view.innerHTML = renderSell();
+    else if (state.tab === "orders") view.innerHTML = renderOrders();
+    else if (state.tab === "profile") view.innerHTML = renderProfile();
+    else if (state.tab === "admin") view.innerHTML = renderAdmin();
+    else view.innerHTML = renderHome();
+    $$(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === state.tab));
+  }
+
+  function setTab(tab) {
+    if (tab === "orders" && !authData) { state.tab = "orders"; render(); return; }
+    state.tab = tab;
+    render();
+    if (tg && tg.BackButton) {
+      if (tab === "home") tg.BackButton.hide();
+      else { tg.BackButton.show(); tg.BackButton.onClick(backToHome); }
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function backToHome() {
+    if ($("#sheet").classList.contains("open")) { closeSheet(); return; }
+    setTab("home");
+  }
+
+  function openFilters() {
+    const ranks = ["Warrior","Elite","Master","Grandmaster","Epic","Legend","Mythic","Mythical Honor","Mythical Glory","Mythical Immortal"];
+    openSheet("Filtrlar", '<div class="form-field"><label>Hozirgi rank</label><select id="f-rank"><option value="">Barchasi</option>' + ranks.map(r => '<option value="' + esc(r) + '"' + (state.filters.rank===r?" selected":"") + '>' + esc(r) + '</option>').join("") + '</select></div>' +
+      '<div class="form-grid"><div class="form-field"><label>Minimal narx</label><input id="f-min-price" type="number" min="0" placeholder="0" value="' + esc(state.filters.minPrice) + '"></div><div class="form-field"><label>Maksimal narx</label><input id="f-max-price" type="number" min="0" placeholder="Cheklanmagan" value="' + esc(state.filters.maxPrice) + '"></div></div>' +
+      '<div class="form-grid"><div class="form-field"><label>Minimal Win Rate (%)</label><input id="f-winrate" type="number" min="0" max="100" value="' + esc(state.filters.minWinRate) + '" placeholder="Masalan 55"></div><div class="form-field"><label>Minimal skin soni</label><input id="f-skins" type="number" min="0" value="' + esc(state.filters.minSkins) + '" placeholder="0"></div></div>' +
+      '<div class="form-field"><label>Minimal hero soni</label><input id="f-heroes" type="number" min="0" value="' + esc(state.filters.minHeroes) + '" placeholder="0"></div>' +
+      '<div class="form-field"><label>Kerakli muhim skinlar</label><button class="btn btn-secondary btn-wide" data-action="open-skin-finder">✦ ' + (state.selectedSkins.length ? state.selectedSkins.length + " ta skin tanlangan" : "Hero va skin tanlash") + '</button></div>' +
+      '<div class="button-row"><button class="btn btn-quiet" data-action="clear-filters">Tozalash</button><button class="btn btn-primary" data-action="apply-filters" style="flex:1">Natijalarni ko‘rsatish</button></div>');
+  }
+
+  function openSkinFinder() {
+    const heroButtons = state.catalog.heroes.map(hero =>
+      '<button class="menu-row" data-action="skin-hero" data-key="' + esc(hero.key) + '">' +
+      imageOrFallback(hero.image, hero.name, "catalog-fallback") +
+      '<span><strong>' + esc(hero.name) + '</strong><small>' + state.catalog.skins.filter(s => s.heroKey === hero.key).length + ' ta skin</small></span><span class="chevron">›</span></button>'
+    ).join("");
+    openSheet("Hero va skin tanlash", '<p class="form-note">Avval hero tanlang. Keyingi oynada faqat shu heroga tegishli skinlar ko‘rsatiladi.</p>' +
+      (heroButtons || emptyState("Hero katalogi bo‘sh","Admin panelga hero va rasm qo‘shilishi kerak.","♢")) +
+      '<div class="button-row"><button class="btn btn-quiet" data-action="clear-skins">Tanlovni tozalash</button><button class="btn btn-primary" data-action="apply-skins" style="flex:1">Tanlanganlarni qo‘llash · ' + state.selectedSkins.length + '</button></div>');
+  }
+
+  function openHeroSkins(heroKey) {
+    const hero = heroByKey(heroKey);
+    if (!hero) return;
+    const skins = state.catalog.skins.filter(s => s.heroKey === heroKey);
+    const selected = new Set(state.selectedSkins);
+    openSheet(hero.name + " skinlari", '<p class="form-note">Qidirayotgan akkauntda bo‘lishi shart bo‘lgan skinlarni belgilang.</p>' +
+      '<div class="detail-skins">' + skins.map(skin =>
+        '<button class="detail-skin" data-action="toggle-search-skin" data-key="' + esc(skin.key) + '" style="outline:' + (selected.has(skin.key) ? "2px solid var(--cyan)" : "none") + '">' +
+        imageOrFallback(skin.image, skin.name, skin.image ? "" : "skin-art") +
+        '<strong>' + (selected.has(skin.key) ? "✓ " : "") + esc(skin.name) + '</strong><span class="rarity ' + rarityClass(skin.rarity) + '" style="margin:0 6px 6px">' + esc(rarityLabel(skin.rarity)) + '</span></button>'
+      ).join("") + '</div>' +
+      (skins.length ? "" : emptyState("Skin topilmadi","Admin ushbu hero uchun skin katalogini to‘ldirishi kerak.","✧")) +
+      '<div class="button-row"><button class="btn btn-quiet" data-action="open-skin-finder">Orqaga</button><button class="btn btn-primary" data-action="apply-skins" style="flex:1">Tanlashni yakunlash · ' + selected.size + '</button></div>');
+  }
+
+  function openListingDetail(id) {
+    const listing = state.listings.find(item => Number(item.id) === Number(id));
+    if (!listing) return;
+    state.detailId = listing.id;
+    const skins = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
+    openSheet("Akkaunt tafsilotlari", '<div class="detail-art"><strong>' + esc(listing.rank || "MLBB Account") + '</strong></div>' +
+      '<p class="eyebrow">ACCOUNT #' + listing.id + '</p><h2>' + esc(listing.title) + '</h2>' +
+      '<div class="detail-price">' + money(listing.price) + '</div><p class="subtext">Sotuvchi: ' + esc(listing.seller) + '</p>' +
+      '<div class="detail-grid"><div class="detail-stat"><strong>' + esc(listing.winRate || 0) + '%</strong><small>Win Rate</small></div><div class="detail-stat"><strong>' + num(listing.heroCount) + '</strong><small>Hero</small></div><div class="detail-stat"><strong>' + num(listing.skinCount) + '</strong><small>Skin</small></div><div class="detail-stat"><strong>' + esc(listing.peakRank || "—") + '</strong><small>Peak rank</small></div><div class="detail-stat"><strong>' + money(listing.collectionValue) + '</strong><small>Kolleksiya qiymati</small></div><div class="detail-stat"><strong>' + esc(listing.mainHero || "—") + '</strong><small>Main hero</small></div></div>' +
+      (skins.length ? '<h3>Muhim skinlar (' + skins.length + ')</h3><div class="detail-skins">' + skins.map(s =>
+        '<div class="detail-skin">' + imageOrFallback(s.image,s.name,s.image?"":"skin-art") + '<strong>' + esc(s.name) + '</strong><span class="rarity ' + rarityClass(s.rarity) + '" style="margin:0 6px 6px">' + esc(rarityLabel(s.rarity)) + '</span></div>'
+      ).join("") + '</div>' : '<p class="form-note">Sotuvchi muhim skinlarni ko‘rsatmagan.</p>') +
+      '<h3>Akkaunt haqida</h3><p class="subtext">' + esc(listing.description || "Qo‘shimcha tavsif berilmagan.") + '</p>' +
+      '<div class="button-row"><button class="btn btn-quiet" data-action="close-sheet" style="flex:.7">Yopish</button><button class="btn btn-primary" data-action="buy-listing" data-id="' + listing.id + '" style="flex:1.3">Sotib olish →</button></div>');
+  }
+
+  async function startPurchase(id) {
+    if (!authData) { toast("Sotib olish uchun Mini App'ni Telegram ichida oching."); return; }
+    try {
+      const order = await api("/miniapp/buy-listing", { method:"POST", body:{ listingId:Number(id) } });
+      state.orderId = order.orderId;
+      const payment = await api("/miniapp/payment-info");
+      const cards = payment.cards || [];
+      openSheet("To‘lov ma’lumotlari", '<div class="promo-strip"><div class="promo-icon">✓</div><div><strong>Buyurtma #' + order.orderId + ' yaratildi</strong><span>To‘lovni amalga oshirib, keyin tasdiqlang.</span></div></div>' +
+        '<div class="detail-price">' + money(order.priceSom) + '</div><p class="form-note">To‘lov ID: <b>' + esc(order.paymentId) + '</b></p>' +
+        (cards.length ? cards.map(card => '<div class="order-card"><strong>' + esc(card.bank || "Bank karta") + '</strong><div class="order-meta"><span>' + esc(card.number) + '</span><span>' + esc(card.holder) + '</span></div></div>').join("") : emptyState("Karta ma’lumoti yo‘q","Admin karta rekvizitlarini qo‘shishi kerak.","▤")) +
+        '<p class="form-note">To‘lovni yuborgandan so‘ng quyidagi tugmani bosing. Buyurtma admin tekshiruvidan keyin yakunlanadi.</p>' +
+        '<button class="btn btn-primary btn-wide" data-action="mark-paid" data-id="' + order.orderId + '">To‘lov qildim</button>');
+    } catch (error) { toast(error.message || "Buyurtma yaratilmadi"); }
+  }
+
+  async function markPaid(id) {
+    try {
+      await api("/miniapp/orders/" + id + "/paid", { method:"POST", body:{} });
+      toast("To‘lov xabari yuborildi. Admin tekshiruvini kuting.");
+      closeSheet();
+      await refreshOrders();
+      setTab("orders");
+    } catch (error) { toast(error.message || "Xatolik yuz berdi"); }
+  }
+
+  async function refreshOrders() {
+    if (!authData) return;
+    try { const data = await api("/miniapp/orders"); state.orders = data.items || []; } catch (_) {}
+  }
+
+  function renderAdmin() {
+    if (!state.me || !state.me.admin) return emptyState("Ruxsat yo‘q","Admin panel faqat administratorlar uchun.","⚿");
+    const stats = state.adminStats && state.adminStats.stats ? state.adminStats.stats : {};
+    return '<div class="section-head"><div><p class="eyebrow">CONTROL CENTER</p><h1>Admin panel</h1><p class="subtext">Hero va skin katalogini boshqaring, rasmlarni yuklang.</p></div></div>' +
+      '<div class="stat-grid"><div class="stat-card"><strong>' + num(stats.users) + '</strong><small>Foydalanuvchilar</small></div><div class="stat-card"><strong>' + num(stats.activeListings) + '</strong><small>Faol e’lonlar</small></div><div class="stat-card"><strong>' + num((state.adminCatalog && state.adminCatalog.skins || []).length) + '</strong><small>Skinlar</small></div></div>' +
+      '<div class="admin-card"><strong style="font-size:12px">Asset Library</strong><p class="form-note" style="margin:5px 0 10px">Faqat haqiqiy MLBB o‘yin rasmlaridan foydalaning. Rasm yuklang yoki HTTPS rasm URL kiriting. Katta fayllar avtomatik WebP formatiga siqiladi.</p><div class="button-row" style="margin-top:0"><button class="btn btn-primary" data-action="admin-add-hero">＋ Hero qo‘shish</button><button class="btn btn-secondary" data-action="admin-add-skin">＋ Skin qo‘shish</button></div></div>' +
+      '<div class="section-head"><div><p class="eyebrow">CATALOG</p><h2>Hero va skinlar</h2></div><button class="text-link" data-action="admin-refresh">Yangilash ↻</button></div>' +
+      adminCatalogRows();
+  }
+
+  function adminCatalogRows() {
+    const catalog = state.adminCatalog || { heroes: [], skins: [] };
+    const heroes = catalog.heroes || [];
+    const skins = catalog.skins || [];
+    if (!heroes.length) return emptyState("Katalog bo‘sh","Avval hero qo‘shing, keyin shu heroga skinlarni biriktiring.","♢");
+    return '<div class="menu-list">' + heroes.map(hero => {
+      const count = skins.filter(s => s.heroKey === hero.key && s.active).length;
+      return '<div class="catalog-row">' + imageOrFallback(hero.image, hero.name, hero.image ? "" : "catalog-fallback") +
+        '<span><strong>' + esc(hero.name) + '</strong><small>' + count + ' skin · ' + (hero.active ? "Faol" : "Yashirin") + '</small></span>' +
+        '<button class="text-link" data-action="admin-delete-hero" data-key="' + esc(hero.key) + '">Yashirish</button></div>';
+    }).join("") + '</div>' +
+    '<div class="section-head"><div><p class="eyebrow">SKIN ASSETS</p><h2>Barcha skinlar</h2></div></div>' +
+    '<div class="menu-list">' + skins.map(skin => '<div class="catalog-row">' + imageOrFallback(skin.image,skin.name,skin.image?"":"catalog-fallback") +
+      '<span><strong>' + esc(skin.name) + '</strong><small>' + esc(heroByKey(skin.heroKey)?.name || skin.heroKey) + ' · ' + esc(rarityLabel(skin.rarity)) + '</small></span>' +
+      '<button class="text-link" data-action="admin-delete-skin" data-key="' + esc(skin.key) + '">Yashirish</button></div>').join("") + '</div>';
+  }
+
+  async function loadAdmin() {
+    if (!state.me || !state.me.admin) { toast("Admin ruxsati kerak."); return; }
+    try {
+      const results = await Promise.all([api("/miniapp/admin"), api("/miniapp/admin/catalog")]);
+      state.adminStats = results[0];
+      state.adminCatalog = results[1];
+      state.tab = "admin";
+      render();
+    } catch (error) { toast(error.message || "Admin panel ochilmadi"); }
+  }
+
+  async function compressImage(file) {
+    if (!file) return "";
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("PNG, JPG yoki WebP rasm tanlang.");
+    const bitmap = await createImageBitmap(file);
+    const maxSize = 700;
+    const ratio = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+    canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const data = canvas.toDataURL("image/webp", 0.76);
+    if (data.length > 640000) throw new Error("Rasm hajmi juda katta. Kichikroq rasm tanlang.");
+    return data;
+  }
+
+  function heroForm() {
+    openSheet("Hero qo‘shish", '<form id="hero-form"><div class="form-field"><label>Hero nomi</label><input name="name" required maxlength="96" placeholder="Masalan: Miya"></div>' +
+      '<div class="form-field"><label>Unique key (ixtiyoriy)</label><input name="key" maxlength="32" placeholder="miya"></div>' +
+      '<div class="form-field"><label>Role</label><select name="role"><option value="">Tanlanmagan</option><option>Tank</option><option>Fighter</option><option>Assassin</option><option>Mage</option><option>Marksman</option><option>Support</option></select></div>' +
+      '<div class="form-field"><label>Hero rasmi</label><input name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
+      '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" placeholder="https://..."></div>' +
+      '<p class="form-note">Rasm server ma’lumotlar bazasida saqlanadi. Tavsiya: kvadrat yoki vertikal original o‘yin rasmi.</p>' +
+      '<button class="btn btn-primary btn-wide" type="submit">Hero saqlash</button></form>');
+  }
+
+  function skinForm() {
+    const heroes = (state.adminCatalog && state.adminCatalog.heroes || []).filter(h => h.active);
+    if (!heroes.length) { toast("Avval hero qo‘shing."); heroForm(); return; }
+    openSheet("Skin qo‘shish", '<form id="skin-form"><div class="form-field"><label>Hero</label><select name="heroKey" required>' + heroes.map(h => '<option value="' + esc(h.key) + '">' + esc(h.name) + '</option>').join("") + '</select></div>' +
+      '<div class="form-field"><label>Skin nomi</label><input name="name" required maxlength="120" placeholder="Masalan: Epic Skin"></div>' +
+      '<div class="form-field"><label>Unique key (ixtiyoriy)</label><input name="key" maxlength="40" placeholder="miya-epic"></div>' +
+      '<div class="form-field"><label>Skin darajasi / turi</label><select name="rarity"><option value="basic">Basic</option><option value="elite">Elite</option><option value="special">Special</option><option value="epic">Epic</option><option value="collector">Collector</option><option value="legend">Legend</option><option value="starlight">Starlight</option><option value="zodiac">Zodiac</option><option value="collaboration">Collaboration</option><option value="limited">Limited</option></select></div>' +
+      '<div class="form-field"><label>Skin rasmi</label><input name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
+      '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" placeholder="https://..."></div>' +
+      '<p class="form-note">Rarity/turini o‘yin ichidagi haqiqiy ma’lumotga mos belgilang. Noto‘g‘ri belgi xaridorga noto‘g‘ri ma’lumot beradi.</p>' +
+      '<button class="btn btn-primary btn-wide" type="submit">Skin saqlash</button></form>');
+  }
+
+  async function saveCatalogForm(form, type) {
+    try {
+      const data = new FormData(form);
+      const file = data.get("image");
+      const imageData = file && file.size ? await compressImage(file) : "";
+      const payload = {};
+      ["key","name","role","heroKey","rarity","imageUrl"].forEach(k => { if (data.get(k)) payload[k] = data.get(k); });
+      if (imageData) payload.imageData = imageData;
+      await api("/miniapp/admin/catalog/" + type, { method:"POST", body:payload });
+      toast(type === "hero" ? "Hero saqlandi." : "Skin saqlandi.");
+      closeSheet();
+      const result = await api("/miniapp/admin/catalog");
+      state.adminCatalog = result;
+      const pub = await api("/miniapp/catalog");
+      state.catalog = pub;
+      render();
+    } catch (error) { toast(error.message || "Saqlashda xatolik"); }
+  }
+
+  async function hideCatalogItem(type, key) {
+    if (!confirm("Bu element katalogdan yashirilsinmi?")) return;
+    try {
+      await api("/miniapp/admin/catalog/" + type + "/" + encodeURIComponent(key), { method:"DELETE" });
+      state.adminCatalog = await api("/miniapp/admin/catalog");
+      state.catalog = await api("/miniapp/catalog");
+      render();
+      toast("Katalog yangilandi.");
+    } catch (error) { toast(error.message || "O‘chirishda xatolik"); }
+  }
+
+  function applyFilters() {
+    const read = id => $(id) ? $(id).value.trim() : "";
+    state.filters.rank = read("#f-rank");
+    state.filters.minPrice = read("#f-min-price");
+    state.filters.maxPrice = read("#f-max-price");
+    state.filters.minWinRate = read("#f-winrate");
+    state.filters.minSkins = read("#f-skins");
+    state.filters.minHeroes = read("#f-heroes");
+    const minPrice = Number(state.filters.minPrice || 0);
+    const maxPrice = Number(state.filters.maxPrice || 0);
+    const win = Number(state.filters.minWinRate || 0);
+    if (minPrice < 0 || maxPrice < 0 || (maxPrice && minPrice > maxPrice) || win < 0 || win > 100) {
+      toast("Filtr qiymatlarini tekshiring."); return;
+    }
+    closeSheet();
+    reloadListings();
+  }
+
+  function clearFilters() {
+    state.filters = { q:"", rank:"", minPrice:"", maxPrice:"", minWinRate:"", minSkins:"", minHeroes:"" };
+    state.selectedSkins = [];
+    closeSheet();
+    reloadListings();
+  }
+
+  function applySkinSelection() {
+    closeSheet();
+    reloadListings();
+    if (state.tab !== "market") setTab("market");
+    else render();
+  }
+
+  async function reloadListings() {
+    try {
+      const params = new URLSearchParams();
+      Object.keys(state.filters).forEach(k => { if (state.filters[k]) params.set(k, state.filters[k]); });
+      if (state.selectedSkins.length) params.set("skinKeys", state.selectedSkins.join(","));
+      const data = await api("/miniapp/v2/listings?" + params.toString());
+      state.listings = data.items || [];
+      render();
+    } catch (error) { toast(error.message || "Qidiruvda xatolik"); }
+  }
+
+  async function continueSell() {
+    if (!tg) { toast("E'lon yaratish Telegram bot ichida davom etadi."); return; }
+    closeSheet();
+    tg.close();
+  }
+
+  async function adClick(id) {
+    try {
+      const data = await api("/miniapp/ads/" + id + "/click", { method:"POST", body:{} });
+      if (data.targetUrl && /^https?:\/\//i.test(data.targetUrl)) {
+        if (tg) tg.openLink(data.targetUrl); else window.open(data.targetUrl, "_blank", "noopener");
+      }
+    } catch (_) {}
+  }
+
+  function openPackageSheet() {
+    api("/miniapp/packages").then(data => {
+      const items = data.items || [];
+      openSheet("Diamond paketlari", items.length ? items.map(item =>
+        '<article class="order-card"><div class="order-top"><strong>' + num(item.diamonds + item.bonus) + ' Diamond</strong><span class="status-pill">' + money(item.price) + '</span></div>' +
+        '<div class="order-meta"><span>' + (item.bonus ? "+" + item.bonus + " bonus" : "Bonus yo‘q") + '</span><button class="btn btn-secondary" data-action="buy-package" data-id="' + item.id + '">Sotib olish</button></div></article>'
+      ).join("") : emptyState("Paketlar yo‘q","Admin paketlarni sozlashi kerak.","✧"));
+    }).catch(error => toast(error.message));
+  }
+
+  async function buyPackage(id) {
+    try {
+      await api("/miniapp/purchase-diamonds", { method:"POST", body:{ packageId:Number(id) } });
+      toast("Diamond hisobingizga qo‘shildi.");
+      state.me = (await api("/miniapp/me")).user;
+      updateTopbar(); closeSheet(); render();
+    } catch (error) { toast(error.message || "Xarid amalga oshmadi"); }
+  }
+
+  function openVRSheet() {
+    openSheet("VR balans", '<p class="subtext">VR — Marketplace ichidagi xizmatlar uchun ishlatiladigan valyuta.</p><div class="balance-card" style="margin:14px 0"><small>Hozirgi balans</small><strong style="color:var(--gold)">' + num(state.me ? state.me.vr : 0) + ' VR</strong></div>' +
+      '<div class="form-field"><label>VR miqdori (50 dan boshlanadi)</label><input id="vr-amount" type="number" min="50" step="50" value="100"></div><button class="btn btn-primary btn-wide" data-action="buy-vr">VR sotib olish</button>' +
+      '<p class="form-note" style="margin-top:10px">Xarid narxi so‘m balansidan yechiladi. Amaliyot serverda tekshiriladi.</p>');
+  }
+
+  async function buyVR() {
+    const amount = Number($("#vr-amount").value || 0);
+    try {
+      const data = await api("/miniapp/buy-vr", { method:"POST", body:{ amountVr:amount } });
+      state.me = (await api("/miniapp/me")).user;
+      updateTopbar(); closeSheet(); render();
+      toast(num(data.vr) + " VR xarid qilindi.");
+    } catch (error) { toast(error.message || "VR xaridi amalga oshmadi"); }
+  }
+
+  function openHelp() {
+    openSheet("Yordam va xavfsizlik", '<div class="promo-strip"><div class="promo-icon">!</div><div><strong>Hisob xavfsizligi</strong><span>Login, parol, SMS-kod yoki Telegram tasdiqlash kodini sotuvchiga bermang.</span></div></div>' +
+      '<p class="subtext">Akkauntni sotib olishdan oldin e’lon tavsifi, rank, Win Rate, muhim skinlar va bog‘langan xizmatlarni tekshiring. To‘lovni faqat buyurtma oynasida ko‘rsatilgan rekvizit orqali amalga oshiring.</p>' +
+      '<div class="button-row"><button class="btn btn-secondary btn-wide" data-action="close-sheet">Tushunarli</button></div>');
+  }
+
+  function handleAction(action, target) {
+    if (action === "close-sheet") closeSheet();
+    else if (action === "filters") openFilters();
+    else if (action === "open-skin-finder") openSkinFinder();
+    else if (action === "choose-hero" || action === "skin-hero") openHeroSkins(target.dataset.key);
+    else if (action === "choose-skin") { state.selectedSkins = [target.dataset.key]; setTab("market"); reloadListings(); }
+    else if (action === "toggle-search-skin") {
+      const key = target.dataset.key;
+      const index = state.selectedSkins.indexOf(key);
+      if (index >= 0) state.selectedSkins.splice(index, 1); else state.selectedSkins.push(key);
+      const hero = target.closest(".sheet-panel") ? state.catalog.heroes.find(h => state.catalog.skins.some(s => s.key === key && s.heroKey === h.key)) : null;
+      if (hero) openHeroSkins(hero.key);
+    }
+    else if (action === "apply-skins") applySkinSelection();
+    else if (action === "clear-skins") { state.selectedSkins = []; openSkinFinder(); }
+    else if (action === "apply-filters") applyFilters();
+    else if (action === "clear-filters") clearFilters();
+    else if (action === "detail") openListingDetail(target.dataset.id);
+    else if (action === "buy-listing") startPurchase(target.dataset.id);
+    else if (action === "mark-paid") markPaid(target.dataset.id);
+    else if (action === "continue-sell") continueSell();
+    else if (action === "ad-click") adClick(target.dataset.id);
+    else if (action === "admin") loadAdmin();
+    else if (action === "admin-refresh") loadAdmin();
+    else if (action === "admin-add-hero") heroForm();
+    else if (action === "admin-add-skin") skinForm();
+    else if (action === "admin-delete-hero") hideCatalogItem("hero", target.dataset.key);
+    else if (action === "admin-delete-skin") hideCatalogItem("skin", target.dataset.key);
+    else if (action === "orders") setTab("orders");
+    else if (action === "vr") openVRSheet();
+    else if (action === "diamonds") openPackageSheet();
+    else if (action === "help") openHelp();
+    else if (action === "saved-search") { state.tab = "market"; render(); openSkinFinder(); }
+    else if (action === "sell-info" || action === "sell-skins" || action === "sell-publish") continueSell();
+    else if (action === "buy-package") buyPackage(target.dataset.id);
+    else if (action === "buy-vr") buyVR();
+  }
+
+  document.addEventListener("click", event => {
+    const tab = event.target.closest("[data-tab]");
+    if (tab) { setTab(tab.dataset.tab); return; }
+    const action = event.target.closest("[data-action]");
+    if (action) { event.preventDefault(); handleAction(action.dataset.action, action); }
+  });
+
+  document.addEventListener("input", event => {
+    if (event.target.id === "market-query") {
+      state.filters.q = event.target.value;
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(reloadListings, 300);
+    }
+  });
+
+  document.addEventListener("change", event => {
+    if (event.target.id === "sort-select") { state.sort = event.target.value; render(); }
+  });
+
+  document.addEventListener("submit", event => {
+    if (event.target.id === "hero-form") { event.preventDefault(); saveCatalogForm(event.target, "hero"); }
+    if (event.target.id === "skin-form") { event.preventDefault(); saveCatalogForm(event.target, "skin"); }
+  });
+
+  document.addEventListener("click", event => {
+    const card = event.target.closest("[data-action='detail']");
+    if (card && card.closest(".sheet-panel")) return;
+  });
+
+  if (tg && tg.BackButton) tg.BackButton.onClick(backToHome);
+  loadBase();
+})();
