@@ -491,6 +491,8 @@ async def admin_order_action(request):
         o=await s.get(MarketplaceOrder,oid)
         if not o or o.status not in {"PENDING_PAYMENT","PAYMENT_SENT"}:
             raise web.HTTPBadRequest(text="Buyurtma faol emas")
+        if action == "confirm" and o.status != "PAYMENT_SENT":
+            raise web.HTTPBadRequest(text="Xaridor to'lov yuborilganini hali tasdiqlamagan")
         l=await s.get(Listing,o.listing_id); buyer=await s.get(User,o.buyer_id)
         if not l or not buyer: raise web.HTTPBadRequest(text="Buyurtma ma'lumoti topilmadi")
         if action=="confirm":
