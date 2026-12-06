@@ -91,7 +91,7 @@ async def _skin_picker(hero_key: str, selected: list[str]):
     rows.append([InlineKeyboardButton(text="⬅️ Boshqa hero", callback_data="skin_done_hero")])
     rows.append([InlineKeyboardButton(text="✅ Tanlovni yakunlash", callback_data="skin_finish")])
     title = hero[0] if hero else hero_key
-    note = f"🦸 <b>{title}</b> — sizda bor muhim skinlarni belgilang."
+    note = f"🦸 <b>{title}</b> — sizda bor muhim skinlarni belgilang.\n✅ Tanlangan: {len(selected)} ta"
     if not skins:
         note += "\n\nBu hero uchun skin hali katalogga qo'shilmagan."
     return note, InlineKeyboardMarkup(inline_keyboard=rows)
@@ -320,17 +320,22 @@ async def set_collection_value(msg: Message, state: FSMContext):
         return
     await state.set_state(ListingCreate.skin_hero)
     skin_markup = await _skin_hero_keyboard()
-    if skin_markup:
-        await msg.answer(
-            "9️⃣ <b>Muhim skinlar</b>\nHero tanlang va akkauntda mavjud skinlarni belgilang. Bu qidiruvda akkauntingizni aniqroq topishga yordam beradi.",
-            reply_markup=skin_markup
+    if not skin_markup:
+        skin_markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⏭ Muhim skinlarni o'tkazib yuborish", callback_data="skin_skip")]
+        ])
+        skin_note = (
+            "9️⃣ <b>Muhim skinlar</b>\n"
+            "Skin katalogi hozircha admin tomonidan to'ldirilmagan. "
+            "Hozir o'tkazib yuborishingiz mumkin; katalog tayyor bo'lgach hero va skinlarni tanlaysiz."
         )
     else:
-        await state.set_state(ListingCreate.account_links)
-        await msg.answer(
-            "🔗 <b>Akkauntda bog'langan xizmatlarni belgilang:</b>",
-            reply_markup=links_kb([])
+        skin_note = (
+            "9️⃣ <b>Muhim skinlar</b>\n"
+            "Hero tanlang va akkauntda mavjud skinlarni belgilang. "
+            "Bir nechta hero bo'yicha tanlashingiz yoki o'tkazib yuborishingiz mumkin."
         )
+    await msg.answer(skin_note, reply_markup=skin_markup)
 
 
 @router.callback_query(F.data.startswith("link_toggle:"), StateFilter(ListingCreate.account_links))
