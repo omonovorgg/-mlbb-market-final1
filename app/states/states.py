@@ -2,6 +2,7 @@ from aiogram.fsm.state import State, StatesGroup
 class ListingCreate(StatesGroup):
     deal_type=State(); current_rank=State(); peak_rank=State(); hero_count=State(); skin_count=State()
     win_rate=State(); main_hero=State(); collection_value=State()
+    skin_hero=State(); important_skins=State()
     account_links=State(); media=State(); price=State(); description=State(); preview=State()
 class EditListing(StatesGroup):
     choosing_field=State(); new_value=State(); confirm_paid=State()
