@@ -569,12 +569,19 @@
   }
 
   function continueBotAction(action) {
-    if (!tg || typeof tg.sendData !== "function") {
+    if (!tg) {
       toast("Bu amalni Telegram bot ichida oching.");
       return;
     }
     closeSheet();
-    tg.sendData(JSON.stringify({ action: action }));
+    const username = state.me && state.me.botUsername;
+    if (username && typeof tg.openTelegramLink === "function") {
+      tg.openTelegramLink("https://t.me/" + encodeURIComponent(username) + "?start=" + encodeURIComponent(action));
+      return;
+    }
+    // Compatibility fallback for older keyboard-launched Mini Apps.
+    if (typeof tg.sendData === "function") tg.sendData(JSON.stringify({ action: action }));
+    else toast("Bot havolasi olinmadi. Botni qayta oching.");
   }
 
   async function cancelOrder(id) {
