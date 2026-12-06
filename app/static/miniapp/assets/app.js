@@ -170,7 +170,8 @@
       '<div class="listing-art">' + badge + '<span class="rank-label">' + esc(listing.rank || "Account") + '</span></div>' +
       '<div class="listing-content"><h3>' + esc(listing.title) + '</h3>' +
       '<div class="listing-price">' + money(listing.price) + '</div>' +
-      '<div class="listing-stats"><span>🎯 ' + esc(listing.winRate || 0) + '% WR</span><span>🎨 ' + num(listing.skinCount) + ' skin</span></div>' +
+      '<div class="listing-stats"><span>🎯 ' + esc(listing.winRate || 0) + '% WR</span><span>🦸 ' + num(listing.heroCount) + ' hero</span><span>🎨 ' + num(listing.skinCount) + ' skin</span></div>' +
+      (listing.collectionValue ? '<div class="listing-collection">💎 Kolleksiya · ' + num(listing.collectionValue) + ' ball</div>' : '') +
       (selected.length ? '<div class="listing-skins">' + skins + count + '</div>' : "") +
       '</div></button>';
   }
@@ -349,7 +350,9 @@
         '<div class="detail-skin">' + imageOrFallback(s.image,s.name,s.image?"":"skin-art") + '<strong>' + esc(s.name) + '</strong><span class="rarity ' + rarityClass(s.rarity) + '" style="margin:0 6px 6px">' + esc(rarityLabel(s.rarity)) + '</span></div>'
       ).join("") + '</div>' : '<p class="form-note">Sotuvchi muhim skinlarni ko‘rsatmagan.</p>') +
       '<h3>Akkaunt haqida</h3><p class="subtext">' + esc(listing.description || "Qo‘shimcha tavsif berilmagan.") + '</p>' +
-      '<div class="button-row"><button class="btn btn-quiet" data-action="close-sheet" style="flex:.7">Yopish</button><button class="btn btn-primary" data-action="buy-listing" data-id="' + listing.id + '" style="flex:1.3">Sotib olish →</button></div>');
+      '<div class="button-row">' +
+      (listing.channelUrl ? '<button class="btn btn-secondary" data-action="open-channel-post" data-url="' + esc(listing.channelUrl) + '" style="flex:1">To‘liq e’lon ↗</button>' : '') +
+      '<button class="btn btn-primary" data-action="buy-listing" data-id="' + listing.id + '" style="flex:1">Sotib olish →</button></div>');
   }
 
   async function startPurchase(id) {
@@ -650,6 +653,12 @@
     else if (action === "clear-filters") clearFilters();
     else if (action === "detail") openListingDetail(target.dataset.id);
     else if (action === "buy-listing") startPurchase(target.dataset.id);
+    else if (action === "open-channel-post") {
+      const url = target.dataset.url || "";
+      if (url && tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(url);
+      else if (url && tg && typeof tg.openLink === "function") tg.openLink(url);
+      else if (url) window.open(url, "_blank", "noopener");
+    }
     else if (action === "mark-paid") markPaid(target.dataset.id);
     else if (action === "continue-sell") continueBotAction("create_listing");
     else if (action === "ad-click") adClick(target.dataset.id);
