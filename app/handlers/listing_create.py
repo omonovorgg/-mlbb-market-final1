@@ -588,7 +588,7 @@ async def publish(cb: CallbackQuery, state: FSMContext):
     if ok:
         await cb.message.answer(
             f"✅ <b>E'lon #{listing.id} muvaffaqiyatli joylandi!</b>\n\n"
-            "E'lon kanalga chiqarildi."
+            "E'lon kanalga va Mini App Marketplace'ga birgalikda chiqarildi."
         )
     else:
         await cb.message.answer(f"❌ {msg}")
@@ -597,36 +597,9 @@ async def publish(cb: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "publish_marketplace", StateFilter(ListingCreate.preview))
 async def publish_marketplace(cb: CallbackQuery, state: FSMContext):
-    data = await state.get_data()
-    draft = data["draft"]
-    if not all([draft["current_rank"], draft["peak_rank"], draft["hero_count"], draft["skin_count"], draft["price"], draft["media"]]):
-        await safe_answer(cb, "❌ Ma'lumotlar to'liq emas", show_alert=True)
-        return
-    try:
-        listing = await listing_service.create_draft(
-            cb.from_user.id,
-            deal_type=draft.get("deal_type", "SALE"),
-            current_rank=draft["current_rank"], peak_rank=draft["peak_rank"],
-            hero_count=draft["hero_count"], skin_count=draft["skin_count"],
-            win_rate=draft.get("win_rate"),
-            main_hero=draft.get("main_hero"),
-            collection_value=draft.get("collection_value"),
-            account_links=draft["account_links"],
-            important_skins=json.dumps(draft.get("important_skins", [])),
-            price=draft["price"],
-            description=draft["description"] or ""
-        )
-        await listing_service.save_media(listing.id, draft["media"])
-        ok, msg = await listing_service.activate_marketplace(listing.id, cb.from_user.id)
-        if ok:
-            await safe_answer(cb, "✅ Marketplace'ga joylandi")
-            await cb.message.answer(f"🛒 <b>E'lon #{listing.id} Marketplace'ga joylandi.</b>\nEndi Mini App ichida ko'rinadi.")
-        else:
-            await safe_answer(cb, "❌ Balans yetarli emas", show_alert=True)
-            await cb.message.answer(f"❌ Marketplace tarifi to'lanmadi: {msg}")
-    except Exception:
-        await safe_answer(cb, "❌ Server xatoligi", show_alert=True)
-    await state.clear()
+    # Backward compatibility for old Telegram messages: same single publication,
+    # same single so'm fee, same channel post and Mini App listing.
+    await publish(cb, state)
 
 
 
