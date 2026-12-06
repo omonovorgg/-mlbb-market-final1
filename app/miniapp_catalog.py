@@ -1,0 +1,259 @@
+import json
+import re
+from urllib.parse import urlparse
+
+from aiohttp import web
+from sqlalchemy import select, text
+
+from app.config import config
+from app.database.db import async_session
+from app.database.models import Listing, ListingMedia, User
+from app.miniapp_api import _check_admin, _init_user, _json
+
+
+RARITIES = {"basic", "elite", "special", "epic", "collector", "legend", "starlight", "zodiac", "collaboration", "limited"}
+
+
+def _key(value: str, maximum: int = 32) -> str:
+    value = re.sub(r"[^a-z0-9_-]+", "-", str(value or "").strip().lower()).strip("-_")
+    if not value or len(value) > maximum:
+        raise web.HTTPBadRequest(text=f"Key 1-{maximum} ta belgidan iborat bo'lishi kerak")
+    return value
+
+
+def _image_fields(body):
+    image_url = str(body.get("imageUrl") or "").strip()
+    image_data = str(body.get("imageData") or "").strip()
+    if image_url:
+        parsed = urlparse(image_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise web.HTTPBadRequest(text="Rasm URL noto'g'ri")
+    if image_data:
+        if not image_data.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
+            raise web.HTTPBadRequest(text="Faqat PNG, JPEG yoki WebP rasm qabul qilinadi")
+        if len(image_data) > 650_000:
+            raise web.HTTPRequestEntityTooLarge(max_size=650_000, actual_size=len(image_data))
+    return image_url or None, image_data or None
+
+
+async def catalog(request):
+    async with async_session() as session:
+        heroes = (await session.execute(text("""
+            SELECT key, name, role, image_url, image_data
+            FROM mlbb_heroes WHERE active=TRUE
+            ORDER BY sort_order, name
+        """))).mappings().all()
+        skins = (await session.execute(text("""
+            SELECT s.key, s.hero_key, s.name, s.rarity, s.image_url, s.image_data
+            FROM mlbb_skins s
+            JOIN mlbb_heroes h ON h.key=s.hero_key
+            WHERE s.active=TRUE AND h.active=TRUE
+            ORDER BY s.sort_order, s.name
+        """))).mappings().all()
+    return _json(request, {
+        "heroes": [
+            {"key": x["key"], "name": x["name"], "role": x["role"] or "",
+             "image": x["image_data"] or x["image_url"] or ""}
+            for x in heroes
+        ],
+        "skins": [
+            {"key": x["key"], "heroKey": x["hero_key"], "name": x["name"],
+             "rarity": x["rarity"], "image": x["image_data"] or x["image_url"] or ""}
+            for x in skins
+        ]
+    })
+
+
+async def admin_catalog(request):
+    tg = _init_user(request.headers.get("Authorization", "")[4:] if request.headers.get("Authorization", "").startswith("tma ") else request.headers.get("X-Telegram-Init-Data", ""))
+    await _check_admin(tg)
+    async with async_session() as session:
+        heroes = (await session.execute(text("""
+            SELECT key, name, role, image_url, image_data, active, sort_order
+            FROM mlbb_heroes ORDER BY sort_order, name
+        """))).mappings().all()
+        skins = (await session.execute(text("""
+            SELECT key, hero_key, name, rarity, image_url, image_data, active, sort_order
+            FROM mlbb_skins ORDER BY sort_order, name
+        """))).mappings().all()
+    return _json(request, {
+        "heroes": [
+            {"key": x["key"], "name": x["name"], "role": x["role"] or "",
+             "image": x["image_data"] or x["image_url"] or "", "active": bool(x["active"]),
+             "sortOrder": x["sort_order"]}
+            for x in heroes
+        ],
+        "skins": [
+            {"key": x["key"], "heroKey": x["hero_key"], "name": x["name"],
+             "rarity": x["rarity"], "image": x["image_data"] or x["image_url"] or "",
+             "active": bool(x["active"]), "sortOrder": x["sort_order"]}
+            for x in skins
+        ]
+    })
+
+
+async def save_hero(request):
+    auth = request.headers.get("Authorization", "")
+    tg = _init_user(auth[4:] if auth.startswith("tma ") else request.headers.get("X-Telegram-Init-Data", ""))
+    await _check_admin(tg)
+    body = await request.json()
+    key = _key(body.get("key") or body.get("name"), 32)
+    name = str(body.get("name") or "").strip()[:96]
+    if not name:
+        raise web.HTTPBadRequest(text="Hero nomi majburiy")
+    role = str(body.get("role") or "").strip()[:48]
+    image_url, image_data = _image_fields(body)
+    async with async_session() as session:
+        await session.execute(text("""
+            INSERT INTO mlbb_heroes (key,name,role,image_url,image_data,active,sort_order)
+            VALUES (:key,:name,:role,:url,:data,:active,:sort)
+            ON CONFLICT (key) DO UPDATE SET
+              name=EXCLUDED.name, role=EXCLUDED.role, image_url=EXCLUDED.image_url,
+              image_data=COALESCE(EXCLUDED.image_data, mlbb_heroes.image_data),
+              active=EXCLUDED.active, sort_order=EXCLUDED.sort_order
+        """), {
+            "key": key, "name": name, "role": role, "url": image_url,
+            "data": image_data, "active": bool(body.get("active", True)),
+            "sort": max(0, min(9999, int(body.get("sortOrder", 0) or 0)))
+        })
+        await session.commit()
+    return _json(request, {"ok": True, "key": key})
+
+
+async def save_skin(request):
+    auth = request.headers.get("Authorization", "")
+    tg = _init_user(auth[4:] if auth.startswith("tma ") else request.headers.get("X-Telegram-Init-Data", ""))
+    await _check_admin(tg)
+    body = await request.json()
+    key = _key(body.get("key") or body.get("name"), 40)
+    hero_key = _key(body.get("heroKey"), 32)
+    name = str(body.get("name") or "").strip()[:120]
+    rarity = str(body.get("rarity") or "basic").strip().lower()
+    if not name:
+        raise web.HTTPBadRequest(text="Skin nomi majburiy")
+    if rarity not in RARITIES:
+        raise web.HTTPBadRequest(text="Skin rarity qiymati noto'g'ri")
+    image_url, image_data = _image_fields(body)
+    async with async_session() as session:
+        exists = await session.scalar(text("SELECT key FROM mlbb_heroes WHERE key=:key AND active=TRUE"), {"key": hero_key})
+        if not exists:
+            raise web.HTTPBadRequest(text="Avval faol hero yarating")
+        await session.execute(text("""
+            INSERT INTO mlbb_skins (key,hero_key,name,rarity,image_url,image_data,active,sort_order)
+            VALUES (:key,:hero,:name,:rarity,:url,:data,:active,:sort)
+            ON CONFLICT (key) DO UPDATE SET
+              hero_key=EXCLUDED.hero_key, name=EXCLUDED.name, rarity=EXCLUDED.rarity,
+              image_url=EXCLUDED.image_url,
+              image_data=COALESCE(EXCLUDED.image_data, mlbb_skins.image_data),
+              active=EXCLUDED.active, sort_order=EXCLUDED.sort_order
+        """), {
+            "key": key, "hero": hero_key, "name": name, "rarity": rarity,
+            "url": image_url, "data": image_data,
+            "active": bool(body.get("active", True)),
+            "sort": max(0, min(9999, int(body.get("sortOrder", 0) or 0)))
+        })
+        await session.commit()
+    return _json(request, {"ok": True, "key": key})
+
+
+async def delete_hero(request):
+    auth = request.headers.get("Authorization", "")
+    tg = _init_user(auth[4:] if auth.startswith("tma ") else request.headers.get("X-Telegram-Init-Data", ""))
+    await _check_admin(tg)
+    key = _key(request.match_info["key"], 32)
+    async with async_session() as session:
+        await session.execute(text("UPDATE mlbb_heroes SET active=FALSE WHERE key=:key"), {"key": key})
+        await session.execute(text("UPDATE mlbb_skins SET active=FALSE WHERE hero_key=:key"), {"key": key})
+        await session.commit()
+    return _json(request, {"ok": True})
+
+
+async def delete_skin(request):
+    auth = request.headers.get("Authorization", "")
+    tg = _init_user(auth[4:] if auth.startswith("tma ") else request.headers.get("X-Telegram-Init-Data", ""))
+    await _check_admin(tg)
+    key = _key(request.match_info["key"], 40)
+    async with async_session() as session:
+        await session.execute(text("UPDATE mlbb_skins SET active=FALSE WHERE key=:key"), {"key": key})
+        await session.commit()
+    return _json(request, {"ok": True})
+
+
+async def filtered_listings(request):
+    q = request.query.get("q", "").strip().lower()
+    rank = request.query.get("rank", "").strip().lower()
+    peak_rank = request.query.get("peakRank", "").strip().lower()
+    skin_keys = {x for x in request.query.get("skinKeys", "").split(",") if x}
+    min_price = int(request.query.get("minPrice", "0") or 0)
+    max_price = int(request.query.get("maxPrice", "0") or 0)
+    min_win_rate = float(request.query.get("minWinRate", "0") or 0)
+    min_skins = int(request.query.get("minSkins", "0") or 0)
+    min_heroes = int(request.query.get("minHeroes", "0") or 0)
+    now = __import__("datetime").datetime.utcnow()
+
+    async with async_session() as session:
+        rows = (await session.execute(
+            select(Listing, User)
+            .join(User, User.id == Listing.user_id)
+            .where(Listing.status == "ACTIVE", Listing.marketplace_enabled.is_(True))
+            .order_by(Listing.is_top.desc(), Listing.created_at.desc())
+            .limit(300)
+        )).all()
+        items = []
+        for listing, seller in rows:
+            try:
+                owned_skins = json.loads(listing.important_skins or "[]")
+                if not isinstance(owned_skins, list):
+                    owned_skins = []
+            except (TypeError, ValueError):
+                owned_skins = []
+            owned_set = set(str(x) for x in owned_skins)
+            win_rate = float(listing.win_rate or 0)
+            haystack = f"{listing.current_rank} {listing.peak_rank} {listing.hero_count} {listing.skin_count} {listing.main_hero or ''} {listing.description or ''} {seller.username or ''}".lower()
+            if q and q not in haystack:
+                continue
+            if rank and rank not in str(listing.current_rank or "").lower():
+                continue
+            if peak_rank and peak_rank not in str(listing.peak_rank or "").lower():
+                continue
+            if skin_keys and not skin_keys.issubset(owned_set):
+                continue
+            if min_price and int(listing.price or 0) < min_price:
+                continue
+            if max_price and int(listing.price or 0) > max_price:
+                continue
+            if win_rate < min_win_rate or int(listing.skin_count or 0) < min_skins or int(listing.hero_count or 0) < min_heroes:
+                continue
+            media_count = await session.scalar(select(ListingMedia.id).where(ListingMedia.listing_id == listing.id).limit(1))
+            items.append({
+                "id": listing.id,
+                "title": f"{listing.current_rank} · {listing.hero_count} hero · {listing.skin_count} skin",
+                "price": int(listing.price or 0),
+                "seller": seller.username or seller.first_name or "Seller",
+                "ownerId": seller.telegram_id,
+                "rank": listing.current_rank,
+                "peakRank": listing.peak_rank,
+                "heroCount": int(listing.hero_count or 0),
+                "skinCount": int(listing.skin_count or 0),
+                "winRate": win_rate,
+                "collectionValue": int(listing.collection_value or 0),
+                "mainHero": listing.main_hero or "",
+                "importantSkins": [str(x) for x in owned_skins],
+                "description": listing.description or "",
+                "links": [x for x in (listing.account_links or "").split(",") if x],
+                "hasMedia": media_count is not None,
+                "isTop": bool(listing.is_top),
+                "promo": listing.promo_level if listing.promo_until and listing.promo_until > now else "NONE",
+                "createdAt": listing.created_at.isoformat() if listing.created_at else None
+            })
+        return _json(request, {"items": items})
+
+
+def register_catalog_routes(app):
+    app.router.add_get("/miniapp/catalog", catalog)
+    app.router.add_get("/miniapp/admin/catalog", admin_catalog)
+    app.router.add_post("/miniapp/admin/catalog/hero", save_hero)
+    app.router.add_post("/miniapp/admin/catalog/skin", save_skin)
+    app.router.add_delete("/miniapp/admin/catalog/hero/{key}", delete_hero)
+    app.router.add_delete("/miniapp/admin/catalog/skin/{key}", delete_skin)
+    app.router.add_get("/miniapp/v2/listings", filtered_listings)
