@@ -24,7 +24,7 @@
     ads: [],
     orders: [],
     selectedSkins: [],
-    filters: { q: "", rank: "", minPrice: "", maxPrice: "", minWinRate: "", minSkins: "", minHeroes: "" },
+    filters: { q: "", rank: "", peakRank: "", minPrice: "", maxPrice: "", minWinRate: "", minSkins: "", minHeroes: "", minCollectionValue: "", maxCollectionValue: "" },
     sort: "new",
     detailId: null,
     orderId: null,
@@ -198,10 +198,12 @@
   function filterTags() {
     const tags = [];
     if (state.selectedSkins.length) tags.push(state.selectedSkins.length + " ta skin");
-    if (state.filters.rank) tags.push(state.filters.rank);
+    if (state.filters.rank) tags.push("Rank: " + state.filters.rank);
+    if (state.filters.peakRank) tags.push("Peak: " + state.filters.peakRank);
     if (state.filters.minWinRate) tags.push("WR ≥ " + state.filters.minWinRate + "%");
     if (state.filters.minPrice || state.filters.maxPrice) tags.push("Narx bo‘yicha");
     if (state.filters.minSkins) tags.push("Skin ≥ " + state.filters.minSkins);
+    if (state.filters.minCollectionValue || state.filters.maxCollectionValue) tags.push("Kolleksiya bo‘yicha");
     return tags.length ? '<div class="filter-summary">' + tags.map(t => '<span class="filter-tag">' + esc(t) + '</span>').join("") + '</div>' : "";
   }
 
@@ -299,10 +301,11 @@
 
   function openFilters() {
     const ranks = ["Warrior","Elite","Master","Grandmaster","Epic","Legend","Mythic","Mythical Honor","Mythical Glory","Mythical Immortal"];
-    openSheet("Filtrlar", '<div class="form-field"><label>Hozirgi rank</label><select id="f-rank"><option value="">Barchasi</option>' + ranks.map(r => '<option value="' + esc(r) + '"' + (state.filters.rank===r?" selected":"") + '>' + esc(r) + '</option>').join("") + '</select></div>' +
+    openSheet("Filtrlar", '<div class="form-grid"><div class="form-field"><label>Hozirgi rank</label><select id="f-rank"><option value="">Barchasi</option>' + ranks.map(r => '<option value="' + esc(r) + '"' + (state.filters.rank===r?" selected":"") + '>' + esc(r) + '</option>').join("") + '</select></div><div class="form-field"><label>Peak rank</label><select id="f-peak-rank"><option value="">Barchasi</option>' + ranks.map(r => '<option value="' + esc(r) + '"' + (state.filters.peakRank===r?" selected":"") + '>' + esc(r) + '</option>').join("") + '</select></div></div>' +
       '<div class="form-grid"><div class="form-field"><label>Minimal narx</label><input id="f-min-price" type="number" min="0" placeholder="0" value="' + esc(state.filters.minPrice) + '"></div><div class="form-field"><label>Maksimal narx</label><input id="f-max-price" type="number" min="0" placeholder="Cheklanmagan" value="' + esc(state.filters.maxPrice) + '"></div></div>' +
       '<div class="form-grid"><div class="form-field"><label>Minimal Win Rate (%)</label><input id="f-winrate" type="number" min="0" max="100" value="' + esc(state.filters.minWinRate) + '" placeholder="Masalan 55"></div><div class="form-field"><label>Minimal skin soni</label><input id="f-skins" type="number" min="0" value="' + esc(state.filters.minSkins) + '" placeholder="0"></div></div>' +
       '<div class="form-field"><label>Minimal hero soni</label><input id="f-heroes" type="number" min="0" value="' + esc(state.filters.minHeroes) + '" placeholder="0"></div>' +
+      '<div class="form-grid"><div class="form-field"><label>Minimal kolleksiya qiymati</label><input id="f-min-collection" type="number" min="0" value="' + esc(state.filters.minCollectionValue) + '" placeholder="0"></div><div class="form-field"><label>Maksimal kolleksiya qiymati</label><input id="f-max-collection" type="number" min="0" value="' + esc(state.filters.maxCollectionValue) + '" placeholder="Cheklanmagan"></div></div>' +
       '<div class="form-field"><label>Kerakli muhim skinlar</label><button class="btn btn-secondary btn-wide" data-action="open-skin-finder">✦ ' + (state.selectedSkins.length ? state.selectedSkins.length + " ta skin tanlangan" : "Hero va skin tanlash") + '</button></div>' +
       '<div class="button-row"><button class="btn btn-quiet" data-action="clear-filters">Tozalash</button><button class="btn btn-primary" data-action="apply-filters" style="flex:1">Natijalarni ko‘rsatish</button></div>');
   }
@@ -514,15 +517,20 @@
   function applyFilters() {
     const read = id => $(id) ? $(id).value.trim() : "";
     state.filters.rank = read("#f-rank");
+    state.filters.peakRank = read("#f-peak-rank");
     state.filters.minPrice = read("#f-min-price");
     state.filters.maxPrice = read("#f-max-price");
     state.filters.minWinRate = read("#f-winrate");
     state.filters.minSkins = read("#f-skins");
     state.filters.minHeroes = read("#f-heroes");
+    state.filters.minCollectionValue = read("#f-min-collection");
+    state.filters.maxCollectionValue = read("#f-max-collection");
     const minPrice = Number(state.filters.minPrice || 0);
     const maxPrice = Number(state.filters.maxPrice || 0);
     const win = Number(state.filters.minWinRate || 0);
-    if (minPrice < 0 || maxPrice < 0 || (maxPrice && minPrice > maxPrice) || win < 0 || win > 100) {
+    const minCollection = Number(state.filters.minCollectionValue || 0);
+    const maxCollection = Number(state.filters.maxCollectionValue || 0);
+    if (minPrice < 0 || maxPrice < 0 || (maxPrice && minPrice > maxPrice) || win < 0 || win > 100 || minCollection < 0 || maxCollection < 0 || (maxCollection && minCollection > maxCollection)) {
       toast("Filtr qiymatlarini tekshiring."); return;
     }
     closeSheet();
@@ -530,7 +538,7 @@
   }
 
   function clearFilters() {
-    state.filters = { q:"", rank:"", minPrice:"", maxPrice:"", minWinRate:"", minSkins:"", minHeroes:"" };
+    state.filters = { q:"", rank:"", peakRank:"", minPrice:"", maxPrice:"", minWinRate:"", minSkins:"", minHeroes:"", minCollectionValue:"", maxCollectionValue:"" };
     state.selectedSkins = [];
     closeSheet();
     reloadListings();
@@ -675,6 +683,8 @@
 
   document.addEventListener("input", event => {
     if (event.target.id === "f-min-price") state.filters.minPrice = event.target.value;
+    if (event.target.id === "f-min-collection") state.filters.minCollectionValue = event.target.value;
+    if (event.target.id === "f-max-collection") state.filters.maxCollectionValue = event.target.value;
     if (event.target.id === "f-max-price") state.filters.maxPrice = event.target.value;
     if (event.target.id === "f-winrate") state.filters.minWinRate = event.target.value;
     if (event.target.id === "f-skins") state.filters.minSkins = event.target.value;
@@ -689,6 +699,7 @@
   document.addEventListener("change", event => {
     if (event.target.id === "sort-select") { state.sort = event.target.value; render(); }
     if (event.target.id === "f-rank") state.filters.rank = event.target.value;
+    if (event.target.id === "f-peak-rank") state.filters.peakRank = event.target.value;
   });
 
   document.addEventListener("submit", event => {
