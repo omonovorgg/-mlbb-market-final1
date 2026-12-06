@@ -102,6 +102,8 @@ async def main():
         token=config.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
+    bot_identity = await bot.get_me()
+    config.bot_username = bot_identity.username or ""
     # Keep Mini App beside the message input, not in the reply keyboard.
     await bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
