@@ -7,7 +7,7 @@ from sqlalchemy import text
 from app.states.states import ListingCreate
 from app.keyboards.user_kb import (
     cancel_kb, deal_type_kb, ranks_kb, links_kb, media_done_kb, preview_kb,
-    preview_edit_kb, confirm_kb
+    preview_edit_kb, confirm_kb, my_listings_kb, balance_kb
 )
 from app.utils.formatters import format_listing_preview
 from app.utils.validators import parse_positive_int, validate_media_combo
@@ -161,6 +161,27 @@ async def _finish_skin_selection(message_or_callback, state: FSMContext):
 @router.callback_query(F.data.in_({"skin_finish", "skin_skip"}), StateFilter(ListingCreate.skin_hero, ListingCreate.important_skins))
 async def finish_skin_selection(cb: CallbackQuery, state: FSMContext):
     await _finish_skin_selection(cb, state)
+
+
+@router.message(F.web_app_data)
+async def handle_miniapp_handoff(msg: Message, state: FSMContext):
+    """Handle navigation requests sent by the Mini App keyboard launch."""
+    try:
+        payload = json.loads(msg.web_app_data.data or "{}")
+    except (TypeError, ValueError):
+        await msg.answer("Mini App so'rovi noto'g'ri.")
+        return
+    action = payload.get("action")
+    if action == "create_listing":
+        await start_create(msg, state)
+    elif action == "my_listings":
+        await state.clear()
+        await msg.answer("📋 <b>E'lonlarim</b>\n\nBo'limni tanlang:", reply_markup=my_listings_kb())
+    elif action == "balance":
+        await state.clear()
+        await msg.answer("💰 <b>Balans</b>\n\nKerakli amalni tanlang:", reply_markup=balance_kb())
+    else:
+        await msg.answer("Mini App amali tanilmadi. Bot menyusidan kerakli bo'limni oching.")
 
 
 @router.message(F.text == "➕ E'LON BERISH")
