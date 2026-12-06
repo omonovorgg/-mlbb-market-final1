@@ -17,7 +17,7 @@ from app.services.transaction_service import transaction_service
 from app.services.user_service import user_service
 
 MAX_AUTH_AGE = 86400
-ORIGIN = "https://mlbb-market.floot.app"
+ORIGIN = f"{config.webapp_url.split('/miniapp', 1)[0].rstrip('/')}"
 
 
 def _init_user(raw: str) -> dict:
