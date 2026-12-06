@@ -185,12 +185,20 @@ async def filtered_listings(request):
     rank = request.query.get("rank", "").strip().lower()
     peak_rank = request.query.get("peakRank", "").strip().lower()
     skin_keys = {x for x in request.query.get("skinKeys", "").split(",") if x}
-    min_price = int(request.query.get("minPrice", "0") or 0)
-    max_price = int(request.query.get("maxPrice", "0") or 0)
-    min_win_rate = float(request.query.get("minWinRate", "0") or 0)
-    min_skins = int(request.query.get("minSkins", "0") or 0)
-    min_heroes = int(request.query.get("minHeroes", "0") or 0)
-    now = __import__("datetime").datetime.utcnow()
+    try:
+        min_price = int(request.query.get("minPrice", "0") or 0)
+        max_price = int(request.query.get("maxPrice", "0") or 0)
+        min_win_rate = float(request.query.get("minWinRate", "0") or 0)
+        min_skins = int(request.query.get("minSkins", "0") or 0)
+        min_heroes = int(request.query.get("minHeroes", "0") or 0)
+    except ValueError:
+        raise web.HTTPBadRequest(text="Filtr qiymati noto'g'ri")
+    if min_price < 0 or max_price < 0 or min_skins < 0 or min_heroes < 0 or not 0 <= min_win_rate <= 100:
+        raise web.HTTPBadRequest(text="Filtr chegaradan tashqarida")
+    if max_price and min_price > max_price:
+        raise web.HTTPBadRequest(text="Minimal narx maksimal narxdan katta")
+    from datetime import datetime
+    now = datetime.utcnow()
 
     async with async_session() as session:
         rows = (await session.execute(
