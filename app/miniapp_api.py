@@ -558,3 +558,5 @@ def register_miniapp_routes(app):
     app.router.add_delete("/miniapp/admin/packages/{id}",admin_package_delete)
     app.router.add_patch("/miniapp/admin/listings/{id}",admin_listing)
     app.router.add_post("/miniapp/admin/listings/{id}",admin_listing)
+    from app.miniapp_catalog import register_catalog_routes
+    register_catalog_routes(app)
