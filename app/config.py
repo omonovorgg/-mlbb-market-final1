@@ -71,6 +71,7 @@ def _db_url() -> str:
 @dataclass
 class Config:
     bot_token: str = os.getenv("BOT_TOKEN", "")
+    bot_username: str = ""
     super_admin_ids: List[int] = field(
         default_factory=lambda: _split_ids(os.getenv("SUPER_ADMIN_IDS", ""))
     )
