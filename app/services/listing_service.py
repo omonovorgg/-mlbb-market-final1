@@ -113,6 +113,8 @@ class ListingService:
                 await balance_service.atomic_credit(telegram_id, price)
                 return False, "E'lon topilmadi (refund qilindi)"
             l.status = "ACTIVE"
+            # One listing is published to both surfaces; no separate VR tariff.
+            l.marketplace_enabled = True
             await session.commit()
             await session.refresh(l)
 
