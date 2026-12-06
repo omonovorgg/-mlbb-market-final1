@@ -611,6 +611,7 @@
     else if (action === "admin-delete-hero") hideCatalogItem("hero", target.dataset.key);
     else if (action === "admin-delete-skin") hideCatalogItem("skin", target.dataset.key);
     else if (action === "orders") setTab("orders");
+    else if (action === "profile") setTab("profile");
     else if (action === "vr") openVRSheet();
     else if (action === "diamonds") openPackageSheet();
     else if (action === "help") openHelp();
@@ -628,6 +629,11 @@
   });
 
   document.addEventListener("input", event => {
+    if (event.target.id === "f-min-price") state.filters.minPrice = event.target.value;
+    if (event.target.id === "f-max-price") state.filters.maxPrice = event.target.value;
+    if (event.target.id === "f-winrate") state.filters.minWinRate = event.target.value;
+    if (event.target.id === "f-skins") state.filters.minSkins = event.target.value;
+    if (event.target.id === "f-heroes") state.filters.minHeroes = event.target.value;
     if (event.target.id === "market-query") {
       state.filters.q = event.target.value;
       clearTimeout(state.searchTimer);
@@ -637,6 +643,7 @@
 
   document.addEventListener("change", event => {
     if (event.target.id === "sort-select") { state.sort = event.target.value; render(); }
+    if (event.target.id === "f-rank") state.filters.rank = event.target.value;
   });
 
   document.addEventListener("submit", event => {
