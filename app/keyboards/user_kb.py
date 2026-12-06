@@ -80,6 +80,7 @@ def preview_edit_kb() -> InlineKeyboardMarkup:
         ("🎯 Win Rate", "edit_field:win_rate"),
         ("🦸 Main Hero", "edit_field:main_hero"),
         ("💎 Kolleksiya", "edit_field:collection_value"),
+        ("🌟 Muhim skinlar", "edit_field:important_skins"),
         ("🔗 Ulanganlar", "edit_field:account_links"),
         ("🖼 Media", "edit_field:media"),
         ("💰 Narx", "edit_field:price"),
