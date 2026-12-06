@@ -7,7 +7,6 @@ from typing import List
 
 def main_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     rows = [
-        [KeyboardButton(text="🚀 MINI APP", web_app=WebAppInfo(url=config.webapp_url))],
         [KeyboardButton(text="➕ E'LON BERISH")],
         [KeyboardButton(text="🔎 AKKAUNTLAR QIDIRISH"), KeyboardButton(text="📋 E'LONLARIM")],
         [KeyboardButton(text="🔥 TOP E'LONLAR"), KeyboardButton(text="💰 BALANS")],
@@ -65,8 +64,7 @@ def media_done_kb() -> InlineKeyboardMarkup:
 def preview_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ O'zgartirish", callback_data="preview_edit")],
-        [InlineKeyboardButton(text="📣 KANALGA JOYLASH", callback_data="publish_listing")],
-        [InlineKeyboardButton(text="🛒 MINI APP MARKETPLACE'GA JOYLASH", callback_data="publish_marketplace")],
+        [InlineKeyboardButton(text="📣 KANAL + MINI APP'GA JOYLASH", callback_data="publish_listing")],
         [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="cancel_fsm")],
     ])
 
