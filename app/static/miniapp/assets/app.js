@@ -352,10 +352,14 @@
   async function startPurchase(id) {
     if (!authData) { toast("Sotib olish uchun Mini App'ni Telegram ichida oching."); return; }
     try {
-      const order = await api("/miniapp/buy-listing", { method:"POST", body:{ listingId:Number(id) } });
-      state.orderId = order.orderId;
       const payment = await api("/miniapp/payment-info");
       const cards = payment.cards || [];
+      if (!cards.length) {
+        toast("Sotuvchi to'lovi uchun karta rekvizitlari hali sozlanmagan.");
+        return;
+      }
+      const order = await api("/miniapp/buy-listing", { method:"POST", body:{ listingId:Number(id) } });
+      state.orderId = order.orderId;
       openSheet("To‘lov ma’lumotlari", '<div class="promo-strip"><div class="promo-icon">✓</div><div><strong>Buyurtma #' + order.orderId + ' yaratildi</strong><span>To‘lovni amalga oshirib, keyin tasdiqlang.</span></div></div>' +
         '<div class="detail-price">' + money(order.priceSom) + '</div><p class="form-note">To‘lov ID: <b>' + esc(order.paymentId) + '</b></p>' +
         (cards.length ? cards.map(card => '<div class="order-card"><strong>' + esc(card.bank || "Bank karta") + '</strong><div class="order-meta"><span>' + esc(card.number) + '</span><span>' + esc(card.holder) + '</span></div></div>').join("") : emptyState("Karta ma’lumoti yo‘q","Admin karta rekvizitlarini qo‘shishi kerak.","▤")) +
