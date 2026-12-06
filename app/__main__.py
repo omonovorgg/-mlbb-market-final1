@@ -8,7 +8,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import ErrorEvent
+from aiogram.types import ErrorEvent, MenuButtonWebApp, WebAppInfo
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler
 
 from app.config import config
@@ -101,6 +101,13 @@ async def main():
     bot = Bot(
         token=config.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    # Keep Mini App beside the message input, not in the reply keyboard.
+    await bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="🚀 MINI APP",
+            web_app=WebAppInfo(url=config.webapp_url),
+        )
     )
     dp = Dispatcher(storage=MemoryStorage())
 
