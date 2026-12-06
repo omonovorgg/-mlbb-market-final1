@@ -30,6 +30,7 @@
     orderId: null,
     adminCatalog: null,
     adminStats: null,
+    adminOrders: [],
     searchTimer: null
   };
 
@@ -244,9 +245,10 @@
       '<div class="balance-grid"><div class="balance-card"><small>So‘m balansi</small><strong>' + money(user.balance) + '</strong></div><div class="balance-card"><small>VR balans</small><strong style="color:var(--gold)">' + num(user.vr) + ' VR</strong></div><div class="balance-card"><small>Diamond</small><strong>' + num(user.diamonds) + '</strong></div><div class="balance-card"><small>Game coin</small><strong>' + num(user.coins) + '</strong></div></div></section>' +
       '<div class="menu-list">' +
       menuRow("▤","Buyurtmalarim","Sotib olishlar va to‘lov holati","orders") +
+      menuRow("▣","Mening e’lonlarim","E’lonlarni bot orqali boshqarish","my-listings") +
+      menuRow("＋","Balansni to‘ldirish","To‘lov va balans bo‘limini ochish","deposit") +
       menuRow("◈","VR balans","Marketplace ichki valyutasi","vr") +
       menuRow("✦","Diamond paketlari","O‘yin uchun diamond xaridi","diamonds") +
-      menuRow("⌕","Saqlangan qidiruv","Tanlangan skinlar bilan qidiruv","saved-search") +
       menuRow("ⓘ","Yordam va xavfsizlik","Savdo qoidalari va yordam","help") +
       (isAdmin ? menuRow("⚙","Admin panel","Katalog, hero va skin rasmlari","admin") : "") +
       '</div><p class="form-note" style="margin-top:14px">User ID: ' + esc(user.id) + '</p>';
@@ -405,9 +407,10 @@
   async function loadAdmin() {
     if (!state.me || !state.me.admin) { toast("Admin ruxsati kerak."); return; }
     try {
-      const results = await Promise.all([api("/miniapp/admin"), api("/miniapp/admin/catalog")]);
+      const results = await Promise.all([api("/miniapp/admin"), api("/miniapp/admin/catalog"), api("/miniapp/admin/orders")]);
       state.adminStats = results[0];
       state.adminCatalog = results[1];
+      state.adminOrders = results[2].items || [];
       state.tab = "admin";
       render();
     } catch (error) { toast(error.message || "Admin panel ochilmadi"); }
@@ -615,7 +618,7 @@
     else if (action === "vr") openVRSheet();
     else if (action === "diamonds") openPackageSheet();
     else if (action === "help") openHelp();
-    else if (action === "saved-search") { state.tab = "market"; render(); openSkinFinder(); }
+    else if (action === "my-listings" || action === "deposit") continueSell();
     else if (action === "sell-info" || action === "sell-skins" || action === "sell-publish") continueSell();
     else if (action === "buy-package") buyPackage(target.dataset.id);
     else if (action === "buy-vr") buyVR();
