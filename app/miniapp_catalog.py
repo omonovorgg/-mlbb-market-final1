@@ -4,7 +4,7 @@ import re
 from urllib.parse import urlparse
 
 from aiohttp import web
-from sqlalchemy import Float, String, cast, func, or_, select, text
+from sqlalchemy import Float, cast, func, or_, select, text
 
 from app.config import config
 from app.database.db import async_session
@@ -181,9 +181,9 @@ async def delete_skin(request):
 
 
 async def filtered_listings(request):
-    q = request.query.get("q", "").strip().lower()
-    rank = request.query.get("rank", "").strip().lower()
-    peak_rank = request.query.get("peakRank", "").strip().lower()
+    q = request.query.get("q", "").strip().lower()[:120]
+    rank = request.query.get("rank", "").strip().lower()[:48]
+    peak_rank = request.query.get("peakRank", "").strip().lower()[:48]
     raw_skin_keys = [x for x in request.query.get("skinKeys", "").split(",") if x]
     if len(raw_skin_keys) > 30:
         raise web.HTTPBadRequest(text="Ko'pi bilan 30 ta skin bo'yicha qidirish mumkin")
@@ -229,7 +229,7 @@ async def filtered_listings(request):
             statement = statement.where(Listing.peak_rank.ilike(f"%{peak_rank}%"))
         if skin_keys:
             for skin_key in skin_keys:
-                statement = statement.where(Listing.important_skins.contains(json.dumps(skin_key)))
+                statement = statement.where(Listing.important_skins.contains(json.dumps(skin_key), autoescape=True))
         if min_price:
             statement = statement.where(Listing.price >= min_price)
         if max_price:
