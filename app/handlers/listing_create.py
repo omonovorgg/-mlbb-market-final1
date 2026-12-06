@@ -584,8 +584,12 @@ async def publish_marketplace(cb: CallbackQuery, state: FSMContext):
     try:
         listing = await listing_service.create_draft(
             cb.from_user.id,
+            deal_type=draft.get("deal_type", "SALE"),
             current_rank=draft["current_rank"], peak_rank=draft["peak_rank"],
             hero_count=draft["hero_count"], skin_count=draft["skin_count"],
+            win_rate=draft.get("win_rate"),
+            main_hero=draft.get("main_hero"),
+            collection_value=draft.get("collection_value"),
             account_links=draft["account_links"],
             important_skins=json.dumps(draft.get("important_skins", [])),
             price=draft["price"],
