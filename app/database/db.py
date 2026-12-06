@@ -41,6 +41,9 @@ async def init_db():
             "ALTER TABLE listings ADD COLUMN IF NOT EXISTS top_last_ad_at TIMESTAMP",
             "ALTER TABLE listings ADD COLUMN IF NOT EXISTS marketplace_enabled BOOLEAN NOT NULL DEFAULT FALSE",
             "ALTER TABLE listings ADD COLUMN IF NOT EXISTS marketplace_vr_price INTEGER",
+            # Existing ACTIVE listings were already published to the channel;
+            # surface those same listings in Mini App without charging a second fee.
+            "UPDATE listings SET marketplace_enabled=TRUE WHERE status='ACTIVE'",
             "ALTER TABLE listings ADD COLUMN IF NOT EXISTS promo_level VARCHAR(16) NOT NULL DEFAULT 'NONE'",
             "ALTER TABLE listings ADD COLUMN IF NOT EXISTS promo_until TIMESTAMP",
             """CREATE TABLE IF NOT EXISTS diamond_packages (
