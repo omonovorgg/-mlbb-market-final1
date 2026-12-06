@@ -1,6 +1,6 @@
 from aiogram import Router, F
 from aiogram.filters import StateFilter
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.context import FSMContext
 import json
 from sqlalchemy import text
@@ -586,8 +586,6 @@ async def publish_marketplace(cb: CallbackQuery, state: FSMContext):
         await safe_answer(cb, "❌ Server xatoligi", show_alert=True)
     await state.clear()
 
-
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 
 @router.callback_query(F.data == "cancel_fsm")
