@@ -204,6 +204,7 @@
     if (state.filters.minWinRate) tags.push("WR ≥ " + state.filters.minWinRate + "%");
     if (state.filters.minPrice || state.filters.maxPrice) tags.push("Narx bo‘yicha");
     if (state.filters.minSkins) tags.push("Skin ≥ " + state.filters.minSkins);
+    if (state.filters.minHeroes) tags.push("Hero ≥ " + state.filters.minHeroes);
     if (state.filters.minCollectionValue || state.filters.maxCollectionValue) tags.push("Kolleksiya bo‘yicha");
     return tags.length ? '<div class="filter-summary">' + tags.map(t => '<span class="filter-tag">' + esc(t) + '</span>').join("") + '</div>' : "";
   }
@@ -219,7 +220,8 @@
   function renderMarket() {
     const items = sortedListings();
     return '<div class="section-head" style="margin-top:2px"><div><p class="eyebrow">ACCOUNT FINDER</p><h1 style="font-size:29px">Akkaunt qidirish</h1><p class="subtext">Kerakli skinlarni tanlang — mos akkauntlarni saralaymiz.</p></div></div>' +
-      '<div class="search-bar"><input id="market-query" class="search-input" value="' + esc(state.filters.q) + '" placeholder="Rank, hero yoki sotuvchi..." autocomplete="off"><button class="filter-button" data-action="filters">☷</button></div>' +
+      '<div class="search-bar"><input id="market-query" class="search-input" value="' + esc(state.filters.q) + '" placeholder="Rank, hero yoki sotuvchi..." autocomplete="off"><button class="filter-button" data-action="filters">☷ Filtr</button></div>' +
+      '<div class="quick-filters"><button data-action="quick-filter" data-filter="heroes50">🦸 50+ hero</button><button data-action="quick-filter" data-filter="skins100">🎨 100+ skin</button><button data-action="quick-filter" data-filter="wr55">🎯 55%+ WR</button><button data-action="quick-filter" data-filter="reset">↺ Tozalash</button></div>' +
       filterTags() +
       '<div class="results-meta"><span>' + num(items.length) + ' ta natija</span><select id="sort-select" class="sort-select"><option value="new"' + (state.sort==="new"?" selected":"") + '>Yangi e’lonlar</option><option value="cheap"' + (state.sort==="cheap"?" selected":"") + '>Arzon narx</option><option value="expensive"' + (state.sort==="expensive"?" selected":"") + '>Qimmat narx</option><option value="winrate"' + (state.sort==="winrate"?" selected":"") + '>Yuqori Win Rate</option></select></div>' +
       (items.length ? '<div class="listing-grid">' + items.map(listingCard).join("") + '</div>' : emptyState("Mos akkaunt topilmadi", "Filtrlarni yengillashtiring yoki keyinroq qayta qidiring.", "⌕")) +
@@ -342,16 +344,17 @@
     if (!listing) return;
     state.detailId = listing.id;
     const skins = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
-    openSheet("Akkaunt tafsilotlari", '<div class="detail-art"><strong>' + esc(listing.rank || "MLBB Account") + '</strong></div>' +
-      '<p class="eyebrow">ACCOUNT #' + listing.id + '</p><h2>' + esc(listing.title) + '</h2>' +
+    const skinPreview = skins.slice(0, 4).map(s =>
+      '<span class="skin-name-chip">' + esc(s.name) + '</span>'
+    ).join("");
+    openSheet("Akkaunt haqida", '<div class="detail-art"><strong>' + esc(listing.rank || "MLBB Account") + '</strong></div>' +
+      '<p class="eyebrow">QISQA MA’LUMOT · #' + listing.id + '</p><h2>' + esc(listing.title) + '</h2>' +
       '<div class="detail-price">' + money(listing.price) + '</div><p class="subtext">Sotuvchi: ' + esc(listing.seller) + '</p>' +
-      '<div class="detail-grid"><div class="detail-stat"><strong>' + esc(listing.winRate || 0) + '%</strong><small>Win Rate</small></div><div class="detail-stat"><strong>' + num(listing.heroCount) + '</strong><small>Hero</small></div><div class="detail-stat"><strong>' + num(listing.skinCount) + '</strong><small>Skin</small></div><div class="detail-stat"><strong>' + esc(listing.peakRank || "—") + '</strong><small>Peak rank</small></div><div class="detail-stat"><strong>' + num(listing.collectionValue) + ' ball</strong><small>Kolleksiya qiymati</small></div><div class="detail-stat"><strong>' + esc(listing.mainHero || "—") + '</strong><small>Main hero</small></div></div>' +
-      (skins.length ? '<h3>Muhim skinlar (' + skins.length + ')</h3><div class="detail-skins">' + skins.map(s =>
-        '<div class="detail-skin">' + imageOrFallback(s.image,s.name,s.image?"":"skin-art") + '<strong>' + esc(s.name) + '</strong><span class="rarity ' + rarityClass(s.rarity) + '" style="margin:0 6px 6px">' + esc(rarityLabel(s.rarity)) + '</span></div>'
-      ).join("") + '</div>' : '<p class="form-note">Sotuvchi muhim skinlarni ko‘rsatmagan.</p>') +
-      '<h3>Akkaunt haqida</h3><p class="subtext">' + esc(listing.description || "Qo‘shimcha tavsif berilmagan.") + '</p>' +
+      '<div class="detail-grid"><div class="detail-stat"><strong>' + esc(listing.winRate || 0) + '%</strong><small>Win Rate</small></div><div class="detail-stat"><strong>' + num(listing.heroCount) + '</strong><small>Hero</small></div><div class="detail-stat"><strong>' + num(listing.skinCount) + '</strong><small>Skin</small></div><div class="detail-stat"><strong>' + esc(listing.peakRank || "—") + '</strong><small>Peak rank</small></div></div>' +
+      (skins.length ? '<h3>Muhim skinlar</h3><div class="skin-name-list">' + skinPreview + (skins.length > 4 ? '<span class="skin-name-chip">+' + (skins.length - 4) + ' ta</span>' : '') + '</div>' : '') +
+      '<p class="form-note">To‘liq tavsif, media va sotuvchining e’lon matni kanal postida.</p>' +
       '<div class="button-row">' +
-      (listing.channelUrl ? '<button class="btn btn-secondary" data-action="open-channel-post" data-url="' + esc(listing.channelUrl) + '" style="flex:1">To‘liq e’lon ↗</button>' : '') +
+      (listing.channelUrl ? '<button class="btn btn-secondary" data-action="open-channel-post" data-url="' + esc(listing.channelUrl) + '" style="flex:1">To‘liq e’lon ↗</button>' : '<button class="btn btn-secondary" disabled style="flex:1">Kanal havolasi tayyor emas</button>') +
       '<button class="btn btn-primary" data-action="buy-listing" data-id="' + listing.id + '" style="flex:1">Sotib olish →</button></div>');
   }
 
@@ -637,6 +640,17 @@
   function handleAction(action, target) {
     if (action === "close-sheet") closeSheet();
     else if (action === "filters") openFilters();
+    else if (action === "quick-filter") {
+      const key = target.dataset.filter;
+      if (key === "heroes50") state.filters.minHeroes = "50";
+      else if (key === "skins100") state.filters.minSkins = "100";
+      else if (key === "wr55") state.filters.minWinRate = "55";
+      else if (key === "reset") {
+        state.filters = { q:"", rank:"", peakRank:"", minPrice:"", maxPrice:"", minWinRate:"", minSkins:"", minHeroes:"", minCollectionValue:"", maxCollectionValue:"" };
+        state.selectedSkins = [];
+      }
+      reloadListings();
+    }
     else if (action === "open-skin-finder") openSkinFinder();
     else if (action === "choose-hero" || action === "skin-hero") openHeroSkins(target.dataset.key);
     else if (action === "choose-skin") { state.selectedSkins = [target.dataset.key]; setTab("market"); reloadListings(); }
