@@ -46,6 +46,7 @@ class Listing(Base):
     win_rate:Mapped[str|None]=mapped_column(String(16),nullable=True)
     main_hero:Mapped[str|None]=mapped_column(String(128),nullable=True)
     collection_value:Mapped[int|None]=mapped_column(Integer,nullable=True)
+    important_skins:Mapped[str]=mapped_column(Text,default="[]")
     account_links:Mapped[str]=mapped_column(Text);price:Mapped[int]=mapped_column(Integer)
     description:Mapped[str|None]=mapped_column(Text,nullable=True)
     status:Mapped[str]=mapped_column(String(16),default="DRAFT",index=True)
