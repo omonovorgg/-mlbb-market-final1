@@ -259,7 +259,7 @@ async def init_db():
                 ON CONFLICT (key) DO UPDATE SET
                     name=EXCLUDED.name,
                     role=EXCLUDED.role,
-                    image_url=COALESCE(mlbb_heroes.image_url, EXCLUDED.image_url),
+                    image_url=EXCLUDED.image_url,
                     image_data=mlbb_heroes.image_data,
                     sort_order=EXCLUDED.sort_order
             """), catalogue["heroes"])
@@ -270,7 +270,7 @@ async def init_db():
                     hero_key=EXCLUDED.hero_key,
                     name=EXCLUDED.name,
                     rarity=EXCLUDED.rarity,
-                    image_url=COALESCE(mlbb_skins.image_url, EXCLUDED.image_url),
+                    image_url=EXCLUDED.image_url,
                     image_data=mlbb_skins.image_data,
                     sort_order=EXCLUDED.sort_order
             """), catalogue["skins"])
