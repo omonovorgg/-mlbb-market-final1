@@ -116,6 +116,9 @@ async def main():
     channel_service.set_bot(bot)
     cid = await settings_service.get_int("channel_id", config.channel_id)
     await channel_service.update_channel_id(cid)
+    channel_buttons_sync_task = asyncio.create_task(
+        channel_service.sync_existing_listing_buttons()
+    )
 
     dp.update.middleware(UserMiddleware())
     dp.message.middleware(ThrottleMiddleware(rate=0.4))
