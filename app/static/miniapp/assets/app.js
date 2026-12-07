@@ -31,6 +31,8 @@
     adminCatalog: null,
     adminStats: null,
     adminOrders: [],
+    adminLoading: false,
+    adminError: "",
     searchTimer: null
   };
 
@@ -237,7 +239,7 @@
       emptyState("Buyurtmalar hozircha yo‘q", "Akkaunt sotib olish uchun qidiruvdan e'lon tanlang.", "▤") +
       '<div class="button-row"><button class="btn btn-primary btn-wide" data-tab="market">Akkaunt qidirish</button></div>';
     return '<div class="section-head"><div><p class="eyebrow">YOUR ACTIVITY</p><h1>Buyurtmalar</h1><p class="subtext">To‘lov va buyurtma holatlarini shu yerdan kuzating.</p></div></div>' +
-      state.orders.map(order => '<article class="order-card"><div class="order-top"><div><strong>#' + order.id + ' · ' + esc(order.title) + '</strong><br><small>' + esc(order.role || "BUYER") + '</small></div><span class="status-pill">' + esc(order.status) + '</span></div><div class="order-meta"><span>' + money(order.priceSom || order.priceVr) + '</span><span>' + (order.paymentId ? esc(order.paymentId) : "") + '</span></div>' +
+      state.orders.map(order => '<article class="order-card"><div class="order-top"><div><strong>#' + order.id + ' · ' + esc(order.title) + '</strong><br><small>' + esc(order.role || "BUYER") + '</small></div><span class="status-pill">' + esc(order.status) + '</span></div><div class="order-meta"><span>' + money(order.priceSom) + '</span><span>' + (order.paymentId ? esc(order.paymentId) : "") + '</span></div>' +
         (["PENDING_PAYMENT","PAYMENT_SENT"].includes(order.status) ? '<div class="button-row"><button class="btn btn-quiet btn-wide" data-action="cancel-order" data-id="' + order.id + '">Buyurtmani bekor qilish</button></div>' : "") +
         '</article>').join("");
   }
@@ -252,20 +254,17 @@
     const user = state.me;
     const isAdmin = !!user.admin;
     return '<section class="profile-card"><div class="profile-head"><div class="profile-avatar">' + esc(String(user.name || user.username || "U").slice(0,1).toUpperCase()) + '</div><div><strong>' + esc(user.name || user.username || "MLBB Player") + '</strong><span>@' + esc(user.username || "telegram-user") + '</span></div></div>' +
-      '<div class="balance-grid"><div class="balance-card"><small>So‘m balansi</small><strong>' + money(user.balance) + '</strong></div><div class="balance-card"><small>VR balans</small><strong style="color:var(--gold)">' + num(user.vr) + ' VR</strong></div><div class="balance-card"><small>Diamond</small><strong>' + num(user.diamonds) + '</strong></div><div class="balance-card"><small>Game coin</small><strong>' + num(user.coins) + '</strong></div></div></section>' +
+      '<div class="balance-grid balance-grid-single"><div class="balance-card"><small>Hisobingizdagi balans</small><strong>' + money(user.balance) + '</strong></div></div></section>' +
       '<div class="menu-list">' +
       menuRow("▤","Buyurtmalarim","Sotib olishlar va to‘lov holati","orders") +
       menuRow("▣","Mening e’lonlarim","E’lonlarni bot orqali boshqarish","my-listings") +
-      menuRow("＋","Balansni to‘ldirish","To‘lov va balans bo‘limini ochish","deposit") +
-      menuRow("◈","VR balans","Marketplace ichki valyutasi","vr") +
-      menuRow("✦","Diamond paketlari","O‘yin uchun diamond xaridi","diamonds") +
-      menuRow("ⓘ","Yordam va xavfsizlik","Savdo qoidalari va yordam","help") +
-      (isAdmin ? menuRow("⚙","Admin panel","Katalog, hero va skin rasmlari","admin") : "") +
+      menuRow("＋","Balansni to‘ldirish","So‘m balansini to‘ldirish","deposit") +
+      (isAdmin ? menuRow("⚙","Admin panel","Hero, skin va buyurtmalarni boshqarish","admin") : "") +
       '</div><p class="form-note" style="margin-top:14px">User ID: ' + esc(user.id) + '</p>';
   }
 
   function menuRow(icon, title, subtitle, action) {
-    return '<button class="menu-row" data-action="' + action + '"><span class="menu-icon">' + icon + '</span><span><strong>' + esc(title) + '</strong><small>' + esc(subtitle) + '</small></span><span class="chevron">›</span></button>';
+    return '<button type="button" class="menu-row" data-action="' + action + '"><span class="menu-icon">' + icon + '</span><span><strong>' + esc(title) + '</strong><small>' + esc(subtitle) + '</small></span><span class="chevron">›</span></button>';
   }
 
   function renderSell() {
@@ -397,11 +396,18 @@
 
   function renderAdmin() {
     if (!state.me || !state.me.admin) return emptyState("Ruxsat yo‘q","Admin panel faqat administratorlar uchun.","⚿");
+    const heading = '<div class="section-head"><div><p class="eyebrow">CONTROL CENTER</p><h1>Admin panel</h1><p class="subtext">Hero, skin va buyurtmalarni boshqaring.</p></div></div>';
+    if (state.adminLoading) {
+      return heading + '<div class="loading-state" style="min-height:34vh"><div class="loader-ring"></div><span>Admin ma’lumotlari yuklanmoqda...</span></div>';
+    }
     const stats = state.adminStats && state.adminStats.stats ? state.adminStats.stats : {};
-    return '<div class="section-head"><div><p class="eyebrow">CONTROL CENTER</p><h1>Admin panel</h1><p class="subtext">Hero va skin katalogini boshqaring, rasmlarni yuklang.</p></div></div>' +
+    const errorNotice = state.adminError
+      ? '<div class="admin-error" role="alert"><strong>Ba’zi ma’lumotlar yuklanmadi</strong><p>' + esc(state.adminError) + '</p><button type="button" class="btn btn-secondary btn-wide" data-action="admin-refresh">Qayta urinish ↻</button></div>'
+      : '';
+    return heading + errorNotice +
       '<div class="stat-grid"><div class="stat-card"><strong>' + num(stats.users) + '</strong><small>Foydalanuvchilar</small></div><div class="stat-card"><strong>' + num(stats.activeListings) + '</strong><small>Faol e’lonlar</small></div><div class="stat-card"><strong>' + num((state.adminCatalog && state.adminCatalog.skins || []).length) + '</strong><small>Skinlar</small></div></div>' +
-      '<div class="admin-card"><strong style="font-size:12px">Asset Library</strong><p class="form-note" style="margin:5px 0 10px">Faqat haqiqiy MLBB o‘yin rasmlaridan foydalaning. Rasm yuklang yoki HTTPS rasm URL kiriting. Katta fayllar avtomatik WebP formatiga siqiladi.</p><div class="button-row" style="margin-top:0"><button class="btn btn-primary" data-action="admin-add-hero">＋ Hero qo‘shish</button><button class="btn btn-secondary" data-action="admin-add-skin">＋ Skin qo‘shish</button></div></div>' +
-      '<div class="section-head"><div><p class="eyebrow">ORDERS</p><h2>To‘lov tekshiruvlari</h2></div><button class="text-link" data-action="admin-refresh">Yangilash ↻</button></div>' +
+      '<div class="admin-card"><strong style="font-size:12px">MLBB katalogi</strong><p class="form-note" style="margin:5px 0 10px">Hero va skinlarni boshqaring. Rasmlarni yuklash yoki keyin qo‘shish mumkin.</p><div class="button-row" style="margin-top:0"><button type="button" class="btn btn-primary" data-action="admin-add-hero">＋ Hero qo‘shish</button><button type="button" class="btn btn-secondary" data-action="admin-add-skin">＋ Skin qo‘shish</button></div></div>' +
+      '<div class="section-head"><div><p class="eyebrow">ORDERS</p><h2>To‘lov tekshiruvlari</h2></div><button type="button" class="text-link" data-action="admin-refresh">Yangilash ↻</button></div>' +
       adminOrderRows() +
       '<div class="section-head"><div><p class="eyebrow">CATALOG</p><h2>Hero va skinlar</h2></div></div>' +
       adminCatalogRows();
@@ -462,15 +468,38 @@
       '<div class="menu-list" id="admin-skin-rows">' + skinRows + '</div>';
   }
   async function loadAdmin() {
-    if (!state.me || !state.me.admin) { toast("Admin ruxsati kerak."); return; }
-    try {
-      const results = await Promise.all([api("/miniapp/admin"), api("/miniapp/admin/catalog"), api("/miniapp/admin/orders")]);
-      state.adminStats = results[0];
-      state.adminCatalog = results[1];
-      state.adminOrders = results[2].items || [];
-      state.tab = "admin";
+    state.tab = "admin";
+    if (!state.me || !state.me.admin) {
+      state.adminLoading = false;
+      state.adminError = "Admin ruxsati topilmadi. Telegram hisobingizni tekshiring.";
       render();
-    } catch (error) { toast(error.message || "Admin panel ochilmadi"); }
+      return;
+    }
+
+    state.adminLoading = true;
+    state.adminError = "";
+    render();
+
+    const results = await Promise.allSettled([
+      api("/miniapp/admin"),
+      api("/miniapp/admin/catalog"),
+      api("/miniapp/admin/orders")
+    ]);
+    const errors = [];
+
+    if (results[0].status === "fulfilled") state.adminStats = results[0].value;
+    else errors.push("Statistika: " + (results[0].reason?.message || "xatolik"));
+
+    if (results[1].status === "fulfilled") state.adminCatalog = results[1].value;
+    else errors.push("Katalog: " + (results[1].reason?.message || "xatolik"));
+
+    if (results[2].status === "fulfilled") state.adminOrders = results[2].value.items || [];
+    else errors.push("Buyurtmalar: " + (results[2].reason?.message || "xatolik"));
+
+    state.adminLoading = false;
+    state.adminError = errors.join(" · ");
+    render();
+    if (errors.length) toast("Admin panel qisman yuklandi. Xatolikni panelda ko‘rishingiz mumkin.");
   }
 
   async function compressImage(file) {
@@ -658,27 +687,6 @@
     } catch (error) { toast(error.message || "Xarid amalga oshmadi"); }
   }
 
-  function openVRSheet() {
-    openSheet("VR balans", '<p class="subtext">VR — Marketplace ichidagi xizmatlar uchun ishlatiladigan valyuta.</p><div class="balance-card" style="margin:14px 0"><small>Hozirgi balans</small><strong style="color:var(--gold)">' + num(state.me ? state.me.vr : 0) + ' VR</strong></div>' +
-      '<div class="form-field"><label>VR miqdori (50 dan boshlanadi)</label><input id="vr-amount" type="number" min="50" step="50" value="100"></div><button class="btn btn-primary btn-wide" data-action="buy-vr">VR sotib olish</button>' +
-      '<p class="form-note" style="margin-top:10px">Xarid narxi so‘m balansidan yechiladi. Amaliyot serverda tekshiriladi.</p>');
-  }
-
-  async function buyVR() {
-    const amount = Number($("#vr-amount").value || 0);
-    try {
-      const data = await api("/miniapp/buy-vr", { method:"POST", body:{ amountVr:amount } });
-      state.me = (await api("/miniapp/me")).user;
-      updateTopbar(); closeSheet(); render();
-      toast(num(data.vr) + " VR xarid qilindi.");
-    } catch (error) { toast(error.message || "VR xaridi amalga oshmadi"); }
-  }
-
-  function openHelp() {
-    openSheet("Yordam va xavfsizlik", '<div class="promo-strip"><div class="promo-icon">!</div><div><strong>Hisob xavfsizligi</strong><span>Login, parol, SMS-kod yoki Telegram tasdiqlash kodini sotuvchiga bermang.</span></div></div>' +
-      '<p class="subtext">Akkauntni sotib olishdan oldin e’lon tavsifi, rank, Win Rate, muhim skinlar va bog‘langan xizmatlarni tekshiring. To‘lovni faqat buyurtma oynasida ko‘rsatilgan rekvizit orqali amalga oshiring.</p>' +
-      '<div class="button-row"><button class="btn btn-secondary btn-wide" data-action="close-sheet">Tushunarli</button></div>');
-  }
 
   function handleAction(action, target) {
     if (action === "close-sheet") closeSheet();
@@ -731,15 +739,10 @@
     else if (action === "admin-order-reject") adminOrderAction(target.dataset.id, "reject");
     else if (action === "orders") setTab("orders");
     else if (action === "profile") setTab("profile");
-    else if (action === "vr") openVRSheet();
-    else if (action === "diamonds") openPackageSheet();
-    else if (action === "help") openHelp();
     else if (action === "my-listings") continueBotAction("my_listings");
     else if (action === "deposit") continueBotAction("balance");
     else if (action === "cancel-order") cancelOrder(target.dataset.id);
     else if (action === "sell-info" || action === "sell-skins" || action === "sell-publish") continueBotAction("create_listing");
-    else if (action === "buy-package") buyPackage(target.dataset.id);
-    else if (action === "buy-vr") buyVR();
   }
 
   document.addEventListener("click", event => {
