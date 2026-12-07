@@ -54,7 +54,11 @@ class ChannelService:
             return None
         if self._channel_id:
             try:
-                await self._bot.get_chat(self._channel_id)
+                chat = await self._bot.get_chat(self._channel_id)
+                # Persist the canonical numeric channel ID. Telegram accepts a
+                # username for sending, but edits and stored post references
+                # must use the exact chat ID.
+                self._channel_id = int(chat.id)
                 return self._channel_id
             except Exception:
                 logger.warning("CHANNEL_ID %s is not reachable; trying CHANNEL_USERNAME=%s",
@@ -63,8 +67,9 @@ class ChannelService:
             username = config.channel_username.strip()
             if username:
                 try:
-                    await self._bot.get_chat(username)
-                    return username
+                    chat = await self._bot.get_chat(username)
+                    self._channel_id = int(chat.id)
+                    return self._channel_id
                 except Exception:
                     logger.exception("CHANNEL_USERNAME is not reachable")
         return None
@@ -338,11 +343,16 @@ class ChannelService:
             return False
 
     async def sync_existing_listing_buttons(self):
-        """Add the Mini App deep-link CTA to already-published active listings once."""
+        """Add the Mini App deep-link CTA to existing active channel posts once."""
         if not self._bot or not config.bot_username:
             return
 
-        marker = "miniapp_listing_buttons_v1"
+        target = await self._resolve_channel_target()
+        if target is None:
+            logger.error("Cannot sync Mini App buttons: channel is unreachable")
+            return
+
+        marker = "miniapp_listing_buttons_v2"
         async with async_session() as session:
             if await SettingRepo.get(session, marker) == "done":
                 return
@@ -359,32 +369,50 @@ class ChannelService:
             )).all()
 
         updated = 0
+        stale = 0
         for post, listing, owner in rows:
             markup = self._seller_kb(owner, listing.deal_type, listing.id)
-            if markup:
-                try:
-                    await self._bot.edit_message_reply_markup(
-                        chat_id=post.channel_id,
-                        message_id=post.message_id,
-                        reply_markup=markup,
-                    )
+            try:
+                await self._bot.edit_message_reply_markup(
+                    chat_id=target,
+                    message_id=post.message_id,
+                    reply_markup=markup,
+                )
+                async with async_session() as session:
+                    current = await session.get(ChannelPost, post.id)
+                    if current:
+                        current.channel_id = int(target)
+                        await session.commit()
+                updated += 1
+            except Exception as exc:
+                message = str(exc).lower()
+                if "message is not modified" in message:
+                    # Existing correct keyboard; still repair the stored chat ID.
+                    async with async_session() as session:
+                        current = await session.get(ChannelPost, post.id)
+                        if current:
+                            current.channel_id = int(target)
+                            await session.commit()
                     updated += 1
-                except Exception as exc:
-                    # Telegram reports "message is not modified" when a retry
-                    # encounters a post which already has the current keyboard.
-                    if "message is not modified" not in str(exc).lower():
-                        logger.warning(
-                            "Could not update Mini App button for listing #%s: %s",
-                            listing.id, exc,
-                        )
+                elif "message to edit not found" in message or "message_id_invalid" in message:
+                    stale += 1
+                    logger.warning(
+                        "Old channel post for listing #%s is no longer editable: %s",
+                        listing.id, exc,
+                    )
+                else:
+                    logger.warning(
+                        "Could not update Mini App button for listing #%s: %s",
+                        listing.id, exc,
+                    )
             await asyncio.sleep(0.25)
 
         async with async_session() as session:
             await SettingRepo.set(session, marker, "done")
             await session.commit()
         logger.info(
-            "Mini App channel buttons synced: %s/%s existing posts",
-            updated, len(rows),
+            "Mini App channel buttons synced: %s updated, %s stale, %s checked",
+            updated, stale, len(rows),
         )
 
     def _seller_kb(
