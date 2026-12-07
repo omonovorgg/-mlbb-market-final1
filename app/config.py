@@ -109,6 +109,8 @@ DEFAULT_SETTINGS = {
     "top_price": "10000",
 }
 
+MAX_IMPORTANT_SKINS = 6
+
 RANK_OPTIONS = [
     "Warrior",
     "Elite",

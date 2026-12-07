@@ -1,6 +1,7 @@
 from typing import Optional, List
 import json
 from html import escape
+from app.config import MAX_IMPORTANT_SKINS
 from app.database.models import Listing, ListingMedia
 
 
@@ -38,7 +39,7 @@ def _important_skins_line(value, names=None) -> str:
     if not count:
         return ""
     if names:
-        safe_names = [escape(str(name)) for name in names[:8] if str(name).strip()]
+        safe_names = [escape(str(name)) for name in names[:MAX_IMPORTANT_SKINS] if str(name).strip()]
         shown = ", ".join(safe_names)
         remaining = max(0, len(names) - len(safe_names))
         if remaining:
