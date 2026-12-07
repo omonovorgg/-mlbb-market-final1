@@ -39,7 +39,13 @@ async def health_server(port: int, dp: Dispatcher, bot: Bot):
     static_dir = Path(__file__).resolve().parent / "static" / "miniapp"
 
     async def miniapp_index(request):
-        return web.FileResponse(static_dir / "index.html")
+        response = web.FileResponse(static_dir / "index.html")
+        # Telegram iOS may preserve an old WebView document between opens.
+        # Never cache the entry HTML; hashed/versioned assets can still cache.
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
 
     app.router.add_get("/miniapp", miniapp_index)
     app.router.add_get("/miniapp/", miniapp_index)
