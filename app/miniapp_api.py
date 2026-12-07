@@ -51,7 +51,52 @@ async def user(request):
             int(tg["id"]) in config.super_admin_ids
             or await s.scalar(select(Admin).where(Admin.telegram_id == int(tg["id"])))
         )
-        return _json(request, {"user":{"id":u.telegram_id,"username":u.username,"name":u.first_name,"balance":u.balance or 0,"diamonds":u.diamonds or 0,"coins":u.game_coins or 0,"luckyDiscount":u.lucky_discount or 0,"luckyExtraSpins":u.lucky_extra_spins or 0,"luckyAdCredit":u.lucky_ad_credit or 0,"luckyGift":u.lucky_gift,"admin":bool(admin),"botUsername":config.bot_username}})
+        return _json(request, {"user":{"id":u.telegram_id,"username":u.username,"name":u.first_name,"balance":u.balance or 0,"diamonds":u.diamonds or 0,"coins":u.game_coins or 0,"luckyDiscount":u.lucky_discount or 0,"luckyExtraSpins":u.lucky_extra_spins or 0,"luckyAdCredit":u.lucky_ad_credit or 0,"luckyGift":u.lucky_gift,"mlbbGameId":u.mlbb_user_id or "","mlbbZoneId":u.mlbb_zone_id or "","admin":bool(admin),"botUsername":config.bot_username}})
+
+
+async def link_mlbb_account(request):
+    """Save public game identifiers only; this does not authenticate or read inventory."""
+    tg = _init_user(_raw(request))
+    try:
+        body = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text="JSON ma'lumoti noto'g'ri")
+
+    game_id = str(body.get("gameId") or "").strip()
+    zone_id = str(body.get("zoneId") or "").strip()
+    if not game_id.isdigit() or not 3 <= len(game_id) <= 24:
+        raise web.HTTPBadRequest(text="Game ID 3–24 ta raqamdan iborat bo'lishi kerak")
+    if not zone_id.isdigit() or not 1 <= len(zone_id) <= 16:
+        raise web.HTTPBadRequest(text="Server ID faqat raqamlardan iborat bo'lishi kerak")
+
+    async with async_session() as s:
+        u = await s.scalar(select(User).where(User.telegram_id == int(tg["id"])))
+        if not u:
+            raise web.HTTPNotFound(text="Foydalanuvchi topilmadi")
+        u.mlbb_user_id = game_id
+        u.mlbb_zone_id = zone_id
+        await s.commit()
+
+    return _json(request, {
+        "ok": True,
+        "account": {
+            "gameId": game_id,
+            "zoneId": zone_id,
+            "verified": False,
+        },
+    })
+
+
+async def unlink_mlbb_account(request):
+    tg = _init_user(_raw(request))
+    async with async_session() as s:
+        u = await s.scalar(select(User).where(User.telegram_id == int(tg["id"])))
+        if not u:
+            raise web.HTTPNotFound(text="Foydalanuvchi topilmadi")
+        u.mlbb_user_id = None
+        u.mlbb_zone_id = None
+        await s.commit()
+    return _json(request, {"ok": True})
 
 
 async def listings(request):
@@ -548,6 +593,8 @@ async def cors(request, handler):
 def register_miniapp_routes(app):
     app.middlewares.append(cors)
     app.router.add_get("/miniapp/me",user)
+    app.router.add_post("/miniapp/mlbb-account",link_mlbb_account)
+    app.router.add_delete("/miniapp/mlbb-account",unlink_mlbb_account)
     app.router.add_get("/miniapp/listings",listings)
     app.router.add_get("/miniapp/packages",packages)
     app.router.add_post("/miniapp/lucky/claim",lucky_claim)
