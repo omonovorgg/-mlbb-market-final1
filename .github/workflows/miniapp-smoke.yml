@@ -32,11 +32,16 @@ jobs:
           data = json.loads(Path("app/data/mlbb_catalog_seed.json").read_text(encoding="utf-8"))
           assert len(data["heroes"]) == 133, len(data["heroes"])
           assert len(data["skins"]) == 1091, len(data["skins"])
-          assert sum(bool(item["image_url"]) for item in data["skins"]) == 1079
+          assert sum(bool(item["image_url"]) for item in data["skins"]) == 1091
+          assert sum("/illustrations/" in item["image_url"] for item in data["skins"] if item["image_url"]) == 1030
           assert len({item["key"] for item in data["skins"]}) == 1091
           hero_keys = {hero["key"] for hero in data["heroes"]}
           assert all(item["hero_key"] in hero_keys for item in data["skins"])
-          print("133 heroes, 1091 skins, 1079 image URLs: OK")
+          by_name = {item["name"]: item for item in data["skins"]}
+          for name in ("Aethereal Defender", "Agile Tiger", "Akuma Ninja"):
+              assert by_name[name]["rarity"] == "basic"
+          assert sum(item["rarity"] == "limited" for item in data["skins"]) == 0
+          print("133 heroes, 1091 skins, 1030 full illustrations; default skin rarity OK")
           PY
       - name: Import application routes and seller flow
         env:
