@@ -196,6 +196,13 @@ async def filtered_listings(request):
     q = request.query.get("q", "").strip().lower()[:120]
     rank = request.query.get("rank", "").strip().lower()[:48]
     peak_rank = request.query.get("peakRank", "").strip().lower()[:48]
+    raw_listing_id = request.query.get("id", "").strip()
+    try:
+        listing_id = int(raw_listing_id) if raw_listing_id else 0
+    except ValueError:
+        raise web.HTTPBadRequest(text="E'lon ID noto'g'ri")
+    if listing_id < 0:
+        raise web.HTTPBadRequest(text="E'lon ID noto'g'ri")
     raw_skin_keys = [x for x in request.query.get("skinKeys", "").split(",") if x]
     if len(raw_skin_keys) > 30:
         raise web.HTTPBadRequest(text="Ko'pi bilan 30 ta skin bo'yicha qidirish mumkin")
@@ -225,6 +232,8 @@ async def filtered_listings(request):
             .join(User, User.id == Listing.user_id)
             .where(Listing.status == "ACTIVE", Listing.marketplace_enabled.is_(True))
         )
+        if listing_id:
+            statement = statement.where(Listing.id == listing_id)
         if q:
             pattern = f"%{q}%"
             statement = statement.where(or_(
