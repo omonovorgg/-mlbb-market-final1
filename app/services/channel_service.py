@@ -1,4 +1,5 @@
 from typing import Optional
+import json
 from html import escape
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaPhoto, InputMediaVideo, ReplyParameters
@@ -25,6 +26,25 @@ class ChannelService:
 
     async def update_channel_id(self, cid: int):
         self._channel_id = cid
+
+    async def _important_skin_names(self, session, value) -> list[str]:
+        try:
+            keys = json.loads(value or "[]") if isinstance(value, str) else (value or [])
+            if not isinstance(keys, list):
+                return []
+            keys = [str(key) for key in keys[:30] if key]
+        except (TypeError, ValueError):
+            return []
+        if not keys:
+            return []
+        params = {f"k{i}": key for i, key in enumerate(keys)}
+        placeholders = ", ".join(f":k{i}" for i in range(len(keys)))
+        rows = (await session.execute(
+            text(f"SELECT key, name FROM mlbb_skins WHERE active=TRUE AND key IN ({placeholders})"),
+            params
+        )).all()
+        by_key = {key: name for key, name in rows}
+        return [by_key[key] for key in keys if key in by_key]
 
     async def _resolve_channel_target(self):
         if not self._bot:
@@ -60,7 +80,8 @@ class ChannelService:
                 return None
             owner = await UserRepo.get_by_id(session, l.user_id)
             media = list(await MediaRepo.get_for_listing(session, listing_id))
-            text = format_listing_channel_text(l, owner)
+            skin_names = await self._important_skin_names(session, getattr(l, "important_skins", "[]"))
+            text = format_listing_channel_text(l, owner, skin_names=skin_names)
             kb = self._seller_kb(owner, l.deal_type)
 
         try:
@@ -115,7 +136,8 @@ class ChannelService:
                 return False
             owner = await UserRepo.get_by_id(session, l.user_id)
             media = list(await MediaRepo.get_for_listing(session, listing_id))
-            new_text = format_listing_channel_text(l, owner, sold=sold)
+            skin_names = await self._important_skin_names(session, getattr(l, "important_skins", "[]"))
+            new_text = format_listing_channel_text(l, owner, sold=sold, skin_names=skin_names)
             kb = self._seller_kb(owner, l.deal_type) if not sold else None
 
         try:
