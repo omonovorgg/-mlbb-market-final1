@@ -512,3 +512,79 @@ body{min-height:var(--tg-viewport-height,100dvh)}
   .detail-skins{grid-template-columns:repeat(4,minmax(0,1fr))}
   .detail-skin .art-stage{aspect-ratio:4/5}
 }
+
+
+/* Final artwork sizing override.
+   The previous global image selectors (.hero-tile img / .skin-chip img)
+   had higher specificity and silently forced object-fit:cover + fixed heights.
+   These selectors intentionally outrank them and use intrinsic card ratios. */
+.hero-tile .art-stage,
+.skin-chip .art-stage,
+.detail-skin .art-stage{
+  display:block;
+  position:relative;
+  width:100%;
+  height:auto!important;
+  min-height:0;
+  aspect-ratio:4/5;
+  flex:0 0 auto;
+  overflow:hidden;
+}
+.hero-tile .art-stage-image,
+.skin-chip .art-stage-image,
+.detail-skin .art-stage-image{
+  position:absolute!important;
+  inset:0!important;
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  object-fit:contain!important;
+  object-position:center center!important;
+  padding:8px!important;
+  opacity:1!important;
+  filter:drop-shadow(0 9px 15px rgba(0,0,0,.38))!important;
+  background:transparent!important;
+  border:0!important;
+}
+.hero-tile .art-stage-backdrop,
+.skin-chip .art-stage-backdrop,
+.detail-skin .art-stage-backdrop{
+  position:absolute!important;
+  inset:0!important;
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+  object-fit:cover!important;
+  object-position:center 28%!important;
+  padding:0!important;
+  opacity:.92!important;
+  filter:blur(18px) brightness(.30) saturate(.85)!important;
+  transform:scale(1.2)!important;
+}
+.hero-tile .art-stage{
+  aspect-ratio:4/5;
+}
+.skin-chip .art-stage{
+  aspect-ratio:4/5;
+}
+.detail-skin .art-stage{
+  aspect-ratio:4/5;
+}
+.hero-tile{
+  height:auto;
+  min-height:0;
+}
+.skin-chip{
+  height:auto;
+  align-self:flex-start;
+}
+@media(min-width:800px){
+  .hero-tile .art-stage,
+  .skin-chip .art-stage,
+  .detail-skin .art-stage{
+    aspect-ratio:4/5;
+  }
+}
