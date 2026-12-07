@@ -204,3 +204,115 @@ h3{font-size:15px;margin-bottom:7px}
 .admin-error p{margin:6px 0 10px;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 .menu-row:active{background:rgba(104,227,245,.06)}
 .coin-dot{font-size:9px;font-weight:900;letter-spacing:.2px;color:var(--gold)}
+
+
+/* Full-viewport layout: Telegram fullscreen on phones, full browser canvas on desktop. */
+html,body{width:100%;min-height:100%;min-height:100dvh}
+body{min-height:var(--tg-viewport-height,100dvh)}
+.app-shell{
+  width:100%;
+  max-width:none;
+  min-height:100vh;
+  min-height:var(--tg-viewport-height,100dvh);
+}
+.topbar{width:calc(100% + 34px)}
+.view{min-height:calc(var(--tg-viewport-height,100dvh) - 180px)}
+.bottom-nav{
+  left:0;
+  transform:none;
+  width:100%;
+  max-width:none;
+}
+
+/* MLBB artwork is designed to be seen in full; never crop hero faces or skin art. */
+.hero-tile{min-height:164px}
+.hero-tile img{
+  height:124px;
+  object-fit:contain;
+  object-position:center;
+  padding:5px;
+  background:linear-gradient(145deg,rgba(29,46,73,.45),rgba(8,15,28,.38));
+}
+.hero-tile .hero-placeholder{height:124px}
+.skin-chip img,.skin-chip .skin-art{
+  height:120px;
+  object-fit:contain;
+  object-position:center;
+  padding:4px;
+  background:linear-gradient(145deg,rgba(36,53,80,.62),rgba(12,19,33,.78));
+}
+.detail-skin img,.detail-skin .skin-art{
+  width:100%;
+  height:116px;
+  object-fit:contain;
+  object-position:center;
+  padding:4px;
+  background:linear-gradient(145deg,rgba(36,53,80,.62),rgba(12,19,33,.78));
+}
+.listing-skins img{
+  width:34px;
+  height:34px;
+  object-fit:contain;
+  background:rgba(36,53,80,.7);
+}
+.sheet-panel{width:min(100%,960px)}
+
+@media(min-width:800px){
+  .app-shell{
+    padding-left:clamp(24px,3vw,60px);
+    padding-right:clamp(24px,3vw,60px);
+    padding-bottom:116px;
+  }
+  .topbar{
+    height:88px;
+    margin-left:calc(-1 * clamp(24px,3vw,60px));
+    margin-right:calc(-1 * clamp(24px,3vw,60px));
+    padding-left:clamp(24px,3vw,60px);
+    padding-right:clamp(24px,3vw,60px);
+  }
+  .view{
+    max-width:1800px;
+    margin:0 auto;
+    min-height:calc(100vh - 204px);
+    min-height:calc(var(--tg-viewport-height,100dvh) - 204px);
+  }
+  .hero-banner{padding:36px;min-height:290px}
+  .hero-banner h1{max-width:740px}
+  .hero-banner .subtext{max-width:640px;font-size:15px}
+  .hero-grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:14px}
+  .hero-tile{min-height:214px}
+  .hero-tile img,.hero-tile .hero-placeholder{height:170px}
+  .hero-tile strong{font-size:13px;padding:10px 11px}
+  .skin-chip{flex-basis:190px}
+  .skin-chip img,.skin-chip .skin-art{height:154px}
+  .listing-grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+  .listing-art{height:160px}
+  .listing-content{padding:15px}
+  .listing-content h3{font-size:14px}
+  .listing-price{font-size:18px}
+  .bottom-nav{
+    display:flex;
+    justify-content:center;
+    gap:clamp(12px,3vw,48px);
+    padding:10px 24px 12px;
+  }
+  .bottom-nav .nav-item{flex:0 1 150px;min-height:58px}
+  .bottom-nav .nav-item small{font-size:11px}
+  .sheet{align-items:center;padding:24px}
+  .sheet-panel{
+    width:min(1160px,calc(100vw - 48px));
+    max-height:calc(100vh - 48px);
+    max-height:calc(100dvh - 48px);
+    border-radius:28px;
+    border-bottom:1px solid rgba(180,200,235,.16);
+    padding:22px 28px 28px;
+  }
+  .sheet-handle{display:none}
+  .sheet-header h2{font-size:25px}
+  .detail-skins{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .detail-skin img,.detail-skin .skin-art{height:150px}
+}
+@media(min-width:1400px){
+  .hero-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .listing-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
