@@ -44,8 +44,8 @@ def _important_skins_line(value, names=None) -> str:
         if remaining:
             shown += f" + yana {remaining} ta"
         if shown:
-            return f"🌟 <b>Muhim skinlar ({count}):</b> {shown}\\n"
-    return f"🌟 Muhim skinlar: <b>{count} ta</b>\\n"
+            return f"🌟 <b>Muhim skinlar ({count}):</b> {shown}\n"
+    return f"🌟 Muhim skinlar: <b>{count} ta</b>\n"
 
 
 def format_listing_preview(d: dict) -> str:
