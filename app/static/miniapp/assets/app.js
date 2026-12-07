@@ -2,11 +2,41 @@
   "use strict";
 
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-  if (tg) {
-    tg.ready();
-    tg.expand();
-    try { tg.setHeaderColor("#090d18"); tg.setBackgroundColor("#090d18"); } catch (_) {}
+
+  function syncTelegramViewport() {
+    if (!tg) return;
+    const height = Number(tg.viewportStableHeight || tg.viewportHeight || 0);
+    if (height > 0) document.documentElement.style.setProperty("--tg-viewport-height", height + "px");
   }
+
+  function maximizeTelegramApp() {
+    if (!tg) return;
+    try { tg.ready(); } catch (_) {}
+    try { tg.expand(); } catch (_) {}
+    try {
+      if (typeof tg.isVersionAtLeast === "function" &&
+          tg.isVersionAtLeast("8.0") &&
+          typeof tg.requestFullscreen === "function" &&
+          !tg.isFullscreen) {
+        tg.requestFullscreen();
+      }
+    } catch (_) {
+      try { tg.expand(); } catch (_) {}
+    }
+    try {
+      syncTelegramViewport();
+      tg.onEvent("viewportChanged", syncTelegramViewport);
+      tg.onEvent("fullscreenChanged", syncTelegramViewport);
+      tg.onEvent("fullscreenFailed", () => {
+        try { tg.expand(); } catch (_) {}
+        syncTelegramViewport();
+      });
+      tg.setHeaderColor("#090d18");
+      tg.setBackgroundColor("#090d18");
+    } catch (_) {}
+  }
+
+  maximizeTelegramApp();
 
   const $ = (selector, root) => (root || document).querySelector(selector);
   const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
@@ -115,10 +145,23 @@
       }
       updateTopbar();
       render();
+
+      const launchId = getLaunchListingId();
+      if (launchId) await openListingDetail(launchId);
     } catch (error) {
       console.error(error);
       $("#view").innerHTML = emptyState("Ulanish xatosi", "Internet aloqasini tekshirib, sahifani qayta oching.", "↻");
     }
+  }
+
+  function getLaunchListingId() {
+    const params = new URLSearchParams(window.location.search);
+    const explicit = params.get("listing") || params.get("listing_id") || "";
+    const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
+      params.get("tgWebAppStartParam") || "";
+    const fromStart = String(startParam).match(/^listing[_-]?(\d+)$/i);
+    const raw = explicit || (fromStart ? fromStart[1] : "");
+    return /^\d{1,12}$/.test(String(raw)) ? Number(raw) : 0;
   }
 
   function updateTopbar() {
@@ -342,9 +385,28 @@
       '<div class="button-row"><button class="btn btn-quiet" data-action="open-skin-finder">Orqaga</button><button class="btn btn-primary" data-action="apply-skins" style="flex:1">Tanlashni yakunlash · ' + selected.size + '</button></div>');
   }
 
-  function openListingDetail(id) {
-    const listing = state.listings.find(item => Number(item.id) === Number(id));
-    if (!listing) return;
+  async function openListingDetail(id) {
+    const listingId = Number(id);
+    if (!Number.isSafeInteger(listingId) || listingId <= 0) {
+      toast("E'lon raqami noto'g'ri.");
+      return;
+    }
+
+    let listing = state.listings.find(item => Number(item.id) === listingId);
+    if (!listing) {
+      try {
+        const result = await api("/miniapp/v2/listings?id=" + encodeURIComponent(listingId));
+        listing = (result.items || []).find(item => Number(item.id) === listingId);
+        if (listing) state.listings.unshift(listing);
+      } catch (error) {
+        toast(error.message || "E'lonni yuklab bo'lmadi.");
+        return;
+      }
+    }
+    if (!listing) {
+      toast("Bu e'lon faol emas yoki topilmadi.");
+      return;
+    }
     state.detailId = listing.id;
     const skins = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
     const skinPreview = skins.slice(0, 4).map(s =>
