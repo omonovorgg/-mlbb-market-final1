@@ -425,19 +425,39 @@
     const catalog = state.adminCatalog || { heroes: [], skins: [] };
     const heroes = catalog.heroes || [];
     const skins = catalog.skins || [];
-    if (!heroes.length) return emptyState("Katalog bo‘sh","Avval hero qo‘shing, keyin shu heroga skinlarni biriktiring.","♢");
-    return '<div class="menu-list">' + heroes.map(hero => {
+    const activeHeroes = heroes.filter(h => h.active);
+    const activeSkins = skins.filter(s => s.active);
+    const missingHeroImages = activeHeroes.filter(h => !h.image).length;
+    const missingSkinImages = activeSkins.filter(s => !s.image).length;
+    const heroRows = heroes.length ? heroes.map(hero => {
       const count = skins.filter(s => s.heroKey === hero.key && s.active).length;
-      return '<div class="catalog-row">' + imageOrFallback(hero.image, hero.name, hero.image ? "" : "catalog-fallback") +
-        '<span><strong>' + esc(hero.name) + '</strong><small>' + count + ' skin · ' + (hero.active ? "Faol" : "Yashirin") + '</small></span>' +
-        '<button class="text-link" data-action="admin-delete-hero" data-key="' + esc(hero.key) + '">Yashirish</button></div>';
-    }).join("") + '</div>' +
-    '<div class="section-head"><div><p class="eyebrow">SKIN ASSETS</p><h2>Barcha skinlar</h2></div></div>' +
-    '<div class="menu-list">' + skins.map(skin => '<div class="catalog-row">' + imageOrFallback(skin.image,skin.name,skin.image?"":"catalog-fallback") +
-      '<span><strong>' + esc(skin.name) + '</strong><small>' + esc(heroByKey(skin.heroKey)?.name || skin.heroKey) + ' · ' + esc(rarityLabel(skin.rarity)) + '</small></span>' +
-      '<button class="text-link" data-action="admin-delete-skin" data-key="' + esc(skin.key) + '">Yashirish</button></div>').join("") + '</div>';
+      const imageLabel = hero.image ? "Rasm tayyor" : "Rasm qo‘shilmagan";
+      return '<div class="catalog-row" data-catalog-kind="hero" data-catalog-name="' + esc(hero.name.toLowerCase()) + '">' +
+        imageOrFallback(hero.image, hero.name, hero.image ? "" : "catalog-fallback") +
+        '<span><strong>' + esc(hero.name) + '</strong><small>' + count + ' ta skin · ' + imageLabel + ' · ' + (hero.active ? "Faol" : "Yashirin") + '</small></span>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<button class="text-link" data-action="admin-add-skin" data-key="' + esc(hero.key) + '">＋ Skin</button>' +
+        '<button class="text-link" data-action="admin-edit-hero" data-key="' + esc(hero.key) + '">Tahrirlash</button>' +
+        (hero.active ? '<button class="text-link" data-action="admin-delete-hero" data-key="' + esc(hero.key) + '">Yashirish</button>' : '') +
+        '</div></div>';
+    }).join("") : emptyState("Hero yo‘q", "Yuqoridagi tugma orqali hero nomini kiriting. Rasmni hozir yoki keyin yuklashingiz mumkin.", "♢");
+    const skinRows = activeSkins.length ? activeSkins.map(skin => {
+      return '<div class="catalog-row" data-catalog-kind="skin" data-catalog-name="' + esc((skin.name + " " + (heroByKey(skin.heroKey)?.name || "")).toLowerCase()) + '">' +
+        imageOrFallback(skin.image, skin.name, skin.image ? "" : "catalog-fallback") +
+        '<span><strong>' + esc(skin.name) + '</strong><small>' + esc(heroByKey(skin.heroKey)?.name || skin.heroKey) + ' · ' + esc(rarityLabel(skin.rarity)) + (skin.image ? '' : ' · Rasm qo‘shilmagan') + '</small></span>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<button class="text-link" data-action="admin-edit-skin" data-key="' + esc(skin.key) + '">Tahrirlash</button>' +
+        '<button class="text-link" data-action="admin-delete-skin" data-key="' + esc(skin.key) + '">Yashirish</button>' +
+        '</div></div>';
+    }).join("") : emptyState("Skinlar hali qo‘shilmagan", "Hero qatoridagi “＋ Skin” tugmasi orqali skinni aynan kerakli heroga biriktiring.", "✧");
+    return '<div class="admin-card"><div class="stat-grid"><div class="stat-card"><strong>' + num(activeHeroes.length) + '</strong><small>Faol hero</small></div><div class="stat-card"><strong>' + num(activeSkins.length) + '</strong><small>Faol skin</small></div><div class="stat-card"><strong>' + num(missingHeroImages + missingSkinImages) + '</strong><small>Rasm kutilmoqda</small></div></div><p class="form-note">Hero nomlari boshlang‘ich katalogga kiritilgan. Rasm bo‘lmasa ham hero va skinlar ishlaydi; o‘zingiz original MLBB rasmlarini keyin yuklashingiz mumkin.</p></div>' +
+      '<div class="section-head"><div><p class="eyebrow">HERO LIBRARY</p><h2>Hero katalogi · ' + num(heroes.length) + '</h2></div><button class="text-link" data-action="admin-add-hero">＋ Hero</button></div>' +
+      '<div class="search-bar"><input id="admin-hero-search" class="search-input" placeholder="Hero nomini qidiring..." autocomplete="off"></div>' +
+      '<div class="menu-list" id="admin-hero-rows">' + heroRows + '</div>' +
+      '<div class="section-head"><div><p class="eyebrow">SKIN LIBRARY</p><h2>Skinlar · ' + num(activeSkins.length) + '</h2></div><button class="text-link" data-action="admin-add-skin">＋ Skin</button></div>' +
+      '<div class="search-bar"><input id="admin-skin-search" class="search-input" placeholder="Skin yoki hero nomini qidiring..." autocomplete="off"></div>' +
+      '<div class="menu-list" id="admin-skin-rows">' + skinRows + '</div>';
   }
-
   async function loadAdmin() {
     if (!state.me || !state.me.admin) { toast("Admin ruxsati kerak."); return; }
     try {
@@ -467,27 +487,38 @@
     return data;
   }
 
-  function heroForm() {
-    openSheet("Hero qo‘shish", '<form id="hero-form"><div class="form-field"><label>Hero nomi</label><input name="name" required maxlength="96" placeholder="Masalan: Miya"></div>' +
-      '<div class="form-field"><label>Unique key (ixtiyoriy)</label><input name="key" maxlength="32" placeholder="miya"></div>' +
-      '<div class="form-field"><label>Role</label><select name="role"><option value="">Tanlanmagan</option><option>Tank</option><option>Fighter</option><option>Assassin</option><option>Mage</option><option>Marksman</option><option>Support</option></select></div>' +
+  function heroForm(heroKey) {
+    const hero = heroKey ? (state.adminCatalog.heroes || []).find(h => h.key === heroKey) : null;
+    const imageUrl = hero && /^https?:\\/\\//i.test(hero.image || "") ? hero.image : "";
+    const roleOptions = ["Tank","Fighter","Assassin","Mage","Marksman","Support"];
+    const roleSelect = '<option value="">Tanlanmagan</option>' + roleOptions.map(role => '<option value="' + role + '"' + (hero && hero.role === role ? ' selected' : '') + '>' + role + '</option>').join("");
+    openSheet(hero ? "Hero tahrirlash" : "Hero qo‘shish", '<form id="hero-form">' +
+      (hero ? '<input type="hidden" name="key" value="' + esc(hero.key) + '">' : '') +
+      '<div class="form-field"><label>Hero nomi</label><input name="name" required maxlength="96" value="' + esc(hero ? hero.name : "") + '" placeholder="Masalan: Miya"></div>' +
+      '<div class="form-field"><label>Unique key</label><input ' + (hero ? 'value="' + esc(hero.key) + '" disabled' : 'name="key" maxlength="32" placeholder="miya"') + '></div>' +
+      '<div class="form-field"><label>Role</label><select name="role">' + roleSelect + '</select></div>' +
       '<div class="form-field"><label>Hero rasmi</label><input name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
-      '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" placeholder="https://..."></div>' +
-      '<p class="form-note">Rasm server ma’lumotlar bazasida saqlanadi. Tavsiya: kvadrat yoki vertikal original o‘yin rasmi.</p>' +
-      '<button class="btn btn-primary btn-wide" type="submit">Hero saqlash</button></form>');
+      '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" value="' + esc(imageUrl) + '" placeholder="https://..."></div>' +
+      '<p class="form-note">Rasm majburiy emas. Hozir nomini saqlab, original MLBB rasmini keyin ham yuklashingiz mumkin.</p>' +
+      '<button class="btn btn-primary btn-wide" type="submit">' + (hero ? "O‘zgarishlarni saqlash" : "Hero saqlash") + '</button></form>');
   }
 
-  function skinForm() {
+  function skinForm(heroKey, skinKey) {
     const heroes = (state.adminCatalog && state.adminCatalog.heroes || []).filter(h => h.active);
+    const skin = skinKey ? (state.adminCatalog.skins || []).find(s => s.key === skinKey) : null;
     if (!heroes.length) { toast("Avval hero qo‘shing."); heroForm(); return; }
-    openSheet("Skin qo‘shish", '<form id="skin-form"><div class="form-field"><label>Hero</label><select name="heroKey" required>' + heroes.map(h => '<option value="' + esc(h.key) + '">' + esc(h.name) + '</option>').join("") + '</select></div>' +
-      '<div class="form-field"><label>Skin nomi</label><input name="name" required maxlength="120" placeholder="Masalan: Epic Skin"></div>' +
-      '<div class="form-field"><label>Unique key (ixtiyoriy)</label><input name="key" maxlength="40" placeholder="miya-epic"></div>' +
-      '<div class="form-field"><label>Skin darajasi / turi</label><select name="rarity"><option value="basic">Basic</option><option value="elite">Elite</option><option value="special">Special</option><option value="epic">Epic</option><option value="collector">Collector</option><option value="legend">Legend</option><option value="starlight">Starlight</option><option value="zodiac">Zodiac</option><option value="collaboration">Collaboration</option><option value="limited">Limited</option></select></div>' +
+    const selectedHeroKey = (skin && skin.heroKey) || heroKey || heroes[0].key;
+    const imageUrl = skin && /^https?:\\/\\//i.test(skin.image || "") ? skin.image : "";
+    openSheet(skin ? "Skin tahrirlash" : "Hero uchun skin qo‘shish", '<form id="skin-form">' +
+      (skin ? '<input type="hidden" name="key" value="' + esc(skin.key) + '">' : '') +
+      '<div class="form-field"><label>Hero</label><select name="heroKey" required>' + heroes.map(h => '<option value="' + esc(h.key) + '"' + (h.key === selectedHeroKey ? ' selected' : '') + '>' + esc(h.name) + '</option>').join("") + '</select></div>' +
+      '<div class="form-field"><label>Skin nomi</label><input name="name" required maxlength="120" value="' + esc(skin ? skin.name : "") + '" placeholder="Masalan: Epic Skin"></div>' +
+      '<div class="form-field"><label>Unique key</label><input ' + (skin ? 'value="' + esc(skin.key) + '" disabled' : 'name="key" maxlength="40" placeholder="miya-epic"') + '></div>' +
+      '<div class="form-field"><label>Skin darajasi / turi</label><select name="rarity">' + ["basic","elite","special","epic","collector","legend","starlight","zodiac","collaboration","limited"].map(r => '<option value="' + r + '"' + ((skin ? skin.rarity : "basic") === r ? ' selected' : '') + '>' + rarityLabel(r) + '</option>').join("") + '</select></div>' +
       '<div class="form-field"><label>Skin rasmi</label><input name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
-      '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" placeholder="https://..."></div>' +
-      '<p class="form-note">Rarity/turini o‘yin ichidagi haqiqiy ma’lumotga mos belgilang. Noto‘g‘ri belgi xaridorga noto‘g‘ri ma’lumot beradi.</p>' +
-      '<button class="btn btn-primary btn-wide" type="submit">Skin saqlash</button></form>');
+      '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" value="' + esc(imageUrl) + '" placeholder="https://..."></div>' +
+      '<p class="form-note">Skin tanlangan heroga biriktiriladi. Rasmni hozir yoki keyin qo‘shishingiz mumkin.</p>' +
+      '<button class="btn btn-primary btn-wide" type="submit">' + (skin ? "O‘zgarishlarni saqlash" : "Skin saqlash") + '</button></form>');
   }
 
   async function saveCatalogForm(form, type) {
@@ -686,7 +717,9 @@
     else if (action === "admin") loadAdmin();
     else if (action === "admin-refresh") loadAdmin();
     else if (action === "admin-add-hero") heroForm();
-    else if (action === "admin-add-skin") skinForm();
+    else if (action === "admin-add-skin") skinForm(target.dataset.key || "");
+    else if (action === "admin-edit-hero") heroForm(target.dataset.key);
+    else if (action === "admin-edit-skin") skinForm("", target.dataset.key);
     else if (action === "admin-delete-hero") hideCatalogItem("hero", target.dataset.key);
     else if (action === "admin-delete-skin") hideCatalogItem("skin", target.dataset.key);
     else if (action === "admin-order-confirm") adminOrderAction(target.dataset.id, "confirm");
@@ -712,6 +745,13 @@
   });
 
   document.addEventListener("input", event => {
+    if (event.target.id === "admin-hero-search" || event.target.id === "admin-skin-search") {
+      const kind = event.target.id === "admin-hero-search" ? "hero" : "skin";
+      const q = event.target.value.toLowerCase().trim();
+      document.querySelectorAll('[data-catalog-kind="' + kind + '"]').forEach(row => {
+        row.hidden = !String(row.dataset.catalogName || "").includes(q);
+      });
+    }
     if (event.target.id === "f-min-price") state.filters.minPrice = event.target.value;
     if (event.target.id === "f-min-collection") state.filters.minCollectionValue = event.target.value;
     if (event.target.id === "f-max-collection") state.filters.maxCollectionValue = event.target.value;
