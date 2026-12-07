@@ -28,7 +28,7 @@ jobs:
         env:
           BOT_TOKEN: "000000:TEST"
         run: |
-          python -c "from app.miniapp_api import register_miniapp_routes; from app.miniapp_catalog import register_catalog_routes; from app.handlers.listing_create import router; print('Application imports OK')"
+          python -c "from app.miniapp_api import register_miniapp_routes; from app.miniapp_catalog import register_catalog_routes; from app.handlers.listing_create import router; from app.handlers.admin import admin_router; print('Application and admin imports OK')"
           python -c "from aiohttp import web; from app.miniapp_api import register_miniapp_routes; app=web.Application(); register_miniapp_routes(app); print('Mini App routes registered:', len(list(app.router.routes())))"
       - name: Check Mini App static assets
         run: |
