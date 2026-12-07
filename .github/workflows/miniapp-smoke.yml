@@ -60,6 +60,14 @@ jobs:
           grep -q '"/miniapp/skin-picker"' app/__main__.py
           grep -q 'select_important_skins' app/handlers/listing_create.py
           grep -q 'select_main_hero' app/handlers/listing_create.py
+          grep -Fq 'MAX_IMPORTANT_SKINS = 6' app/config.py
+          grep -Fq 'from sqlalchemy import select, text' app/services/channel_service.py
+          grep -Fq 'const MAX_SKINS = 6;' app/static/miniapp/assets/skin-picker.js
+          grep -Fq 'hero-browser-grid' app/static/miniapp/skin-picker.html
+          grep -Fq 'republish:' app/keyboards/user_kb.py
+          grep -Fq 'ListingCreate.publishing' app/handlers/listing_create.py
+          grep -Fq 'delete_published_message' app/services/channel_service.py
+          grep -Fq '_publish_locks' app/services/listing_service.py
           grep -q "requestFullscreen" app/static/miniapp/assets/app.js
           grep -q "listing_" app/handlers/start.py
           grep -q "MINI APP'DA KO'RISH" app/services/channel_service.py
