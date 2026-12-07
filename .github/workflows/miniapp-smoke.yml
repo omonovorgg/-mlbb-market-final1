@@ -65,6 +65,11 @@ jobs:
           ! grep -Fxq '    $(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === activeNavTab));' app/static/miniapp/assets/app.js
           grep -Fq 'safeAreaChanged' app/static/miniapp/assets/app.js
           grep -Fq 'contentSafeAreaChanged' app/static/miniapp/assets/app.js
+          grep -Fq 'hero-picker-list .menu-row > .catalog-fallback' app/static/miniapp/assets/styles.css
+          grep -Fq 'position:relative!important' app/static/miniapp/assets/styles.css
+          grep -Fq 'grid-template-columns:repeat(3,minmax(0,1fr))!important' app/static/miniapp/assets/styles.css
+          test "$(grep -c 'class="nav-item' app/static/miniapp/index.html)" -eq 3
+          grep -Fq 'Yangi e’lon berish' app/static/miniapp/assets/app.js
           grep -Fq -- '--tg-content-safe-area-inset-top' app/static/miniapp/assets/styles.css
       - name: Check Mini App JavaScript syntax
         run: node --check app/static/miniapp/assets/app.js
