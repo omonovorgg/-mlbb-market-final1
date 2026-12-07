@@ -460,7 +460,7 @@
         '<button class="text-link" data-action="admin-delete-skin" data-key="' + esc(skin.key) + '">Yashirish</button>' +
         '</div></div>';
     }).join("") : emptyState("Skinlar hali qo‘shilmagan", "Hero qatoridagi “＋ Skin” tugmasi orqali skinni aynan kerakli heroga biriktiring.", "✧");
-    return '<div class="admin-card"><div class="stat-grid"><div class="stat-card"><strong>' + num(activeHeroes.length) + '</strong><small>Faol hero</small></div><div class="stat-card"><strong>' + num(activeSkins.length) + '</strong><small>Faol skin</small></div><div class="stat-card"><strong>' + num(missingHeroImages + missingSkinImages) + '</strong><small>Rasm kutilmoqda</small></div></div><p class="form-note">Hero nomlari boshlang‘ich katalogga kiritilgan. Rasm bo‘lmasa ham hero va skinlar ishlaydi; o‘zingiz original MLBB rasmlarini keyin yuklashingiz mumkin.</p></div>' +
+    return '<div class="admin-card"><div class="stat-grid"><div class="stat-card"><strong>' + num(activeHeroes.length) + '</strong><small>Faol hero</small></div><div class="stat-card"><strong>' + num(activeSkins.length) + '</strong><small>Faol skin</small></div><div class="stat-card"><strong>' + num(missingHeroImages + missingSkinImages) + '</strong><small>Rasm kutilmoqda</small></div></div><p class="form-note">MLBB katalogi: 133 hero va 1 091 skin. Topilgan original artwork manzillari biriktirilgan; rasm topilmagan 12 ta skinni keyin qo‘lda to‘ldirish mumkin.</p></div>' +
       '<div class="section-head"><div><p class="eyebrow">HERO LIBRARY</p><h2>Hero katalogi · ' + num(heroes.length) + '</h2></div><button class="text-link" data-action="admin-add-hero">＋ Hero</button></div>' +
       '<div class="search-bar"><input id="admin-hero-search" class="search-input" placeholder="Hero nomini qidiring..." autocomplete="off"></div>' +
       '<div class="menu-list" id="admin-hero-rows">' + heroRows + '</div>' +
@@ -506,19 +506,92 @@
 
   async function compressImage(file) {
     if (!file) return "";
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("PNG, JPG yoki WebP rasm tanlang.");
-    const bitmap = await createImageBitmap(file);
-    const maxSize = 700;
-    const ratio = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+    if (file.type && !file.type.startsWith("image/")) {
+      throw new Error("Rasm faylini tanlang (JPG, PNG, WebP yoki telefon rasmi).");
+    }
+
+    let source;
+    let objectUrl = "";
+    try {
+      if (typeof createImageBitmap === "function") {
+        try {
+          source = await createImageBitmap(file, { imageOrientation: "from-image" });
+        } catch (_) {
+          source = await createImageBitmap(file);
+        }
+      }
+    } catch (_) {
+      source = null;
+    }
+
+    // Safari/iOS fallback for formats that createImageBitmap cannot decode.
+    if (!source) {
+      objectUrl = URL.createObjectURL(file);
+      source = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Telefon rasmi ochilmadi. JPG yoki PNG qilib yuboring."));
+        image.src = objectUrl;
+      });
+    }
+
+    const width = Number(source.width || source.naturalWidth || 0);
+    const height = Number(source.height || source.naturalHeight || 0);
+    if (!width || !height) {
+      if (source && typeof source.close === "function") source.close();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      throw new Error("Rasm o‘lchamini aniqlab bo‘lmadi.");
+    }
+
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
-    canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const data = canvas.toDataURL("image/webp", 0.76);
-    if (data.length > 640000) throw new Error("Rasm hajmi juda katta. Kichikroq rasm tanlang.");
-    return data;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) {
+      if (source && typeof source.close === "function") source.close();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      throw new Error("Rasmni tayyorlash uchun canvas ochilmadi.");
+    }
+
+    const limits = [1280, 1120, 960, 800, 680, 560, 440, 340];
+    const qualities = [0.82, 0.74, 0.66, 0.58, 0.50, 0.42, 0.34];
+    const maxDataUrlLength = 570000;
+    let result = "";
+
+    try {
+      for (const maxDimension of limits) {
+        const scale = Math.min(1, maxDimension / Math.max(width, height));
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+
+        for (const quality of qualities) {
+          // WebP first; JPEG fallback is more compatible with older iOS WebViews.
+          const webp = canvas.toDataURL("image/webp", quality);
+          if (webp.startsWith("data:image/webp;") && webp.length <= maxDataUrlLength) {
+            result = webp;
+            break;
+          }
+
+          const jpeg = canvas.toDataURL("image/jpeg", quality);
+          if (jpeg.startsWith("data:image/jpeg;") && jpeg.length <= maxDataUrlLength) {
+            result = jpeg;
+            break;
+          }
+        }
+        if (result) break;
+      }
+    } finally {
+      if (source && typeof source.close === "function") source.close();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      canvas.width = 1;
+      canvas.height = 1;
+    }
+
+    if (!result) {
+      throw new Error("Rasmni avtomatik siqib bo‘lmadi. Boshqa surat tanlab ko‘ring.");
+    }
+    return result;
   }
 
   function heroForm(heroKey) {
@@ -532,9 +605,9 @@
       '<div class="form-field"><label>Hero nomi</label><input name="name" required maxlength="96" value="' + esc(hero ? hero.name : "") + '" placeholder="Masalan: Miya"></div>' +
       '<div class="form-field"><label>Unique key</label><input ' + (hero ? 'value="' + esc(hero.key) + '" disabled' : 'name="key" maxlength="32" placeholder="miya"') + '></div>' +
       '<div class="form-field"><label>Role</label><select name="role">' + roleSelect + '</select></div>' +
-      '<div class="form-field"><label>Hero rasmi</label><input name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
+      '<div class="form-field"><label>Hero rasmi</label><input name="image" type="file" accept="image/*"></div>' +
       '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" value="' + esc(imageUrl) + '" placeholder="https://..."></div>' +
-      '<p class="form-note">Rasm majburiy emas. Hozir nomini saqlab, original MLBB rasmini keyin ham yuklashingiz mumkin.</p>' +
+      '<p class="form-note">Rasm avtomatik kichraytiriladi va siqiladi. Telefon kamerasi bilan olingan katta suratlar ham qabul qilinadi.</p>' +
       '<button class="btn btn-primary btn-wide" type="submit">' + (hero ? "O‘zgarishlarni saqlash" : "Hero saqlash") + '</button></form>');
   }
 
@@ -553,7 +626,7 @@
       '<div class="form-field"><label>Skin darajasi / turi</label><select name="rarity">' + ["basic","elite","special","epic","collector","legend","starlight","zodiac","collaboration","limited"].map(r => '<option value="' + r + '"' + ((skin ? skin.rarity : "basic") === r ? ' selected' : '') + '>' + rarityLabel(r) + '</option>').join("") + '</select></div>' +
       '<div class="form-field"><label>Skin rasmi</label><input name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
       '<div class="form-field"><label>Yoki HTTPS rasm URL</label><input name="imageUrl" type="url" value="' + esc(imageUrl) + '" placeholder="https://..."></div>' +
-      '<p class="form-note">Skin tanlangan heroga biriktiriladi. Rasmni hozir yoki keyin qo‘shishingiz mumkin.</p>' +
+      '<p class="form-note">Skin tanlangan heroga biriktiriladi. Katta telefon rasmlari avtomatik siqiladi; rasmni hozir yoki keyin qo‘shishingiz mumkin.</p>' +
       '<button class="btn btn-primary btn-wide" type="submit">' + (skin ? "O‘zgarishlarni saqlash" : "Skin saqlash") + '</button></form>');
   }
 
