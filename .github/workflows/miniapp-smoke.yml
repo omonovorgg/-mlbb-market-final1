@@ -55,6 +55,6 @@ jobs:
           grep -q "object-fit:contain" app/static/miniapp/assets/styles.css
           grep -q ".hero-tile .art-stage-image" app/static/miniapp/assets/styles.css
           grep -q ".skin-chip .art-stage-image" app/static/miniapp/assets/styles.css
-          grep -q "const rarityOrder = [\"legend\", \"collector\", \"epic\"" app/static/miniapp/assets/app.js
+          grep -Fq 'const rarityOrder = ["legend", "collector", "epic"' app/static/miniapp/assets/app.js
       - name: Check Mini App JavaScript syntax
         run: node --check app/static/miniapp/assets/app.js
