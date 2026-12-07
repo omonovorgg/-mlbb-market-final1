@@ -1,5 +1,6 @@
 from typing import Optional, List
 import json
+from html import escape
 from app.database.models import Listing, ListingMedia
 
 
@@ -28,13 +29,23 @@ def _collection_line(value) -> str:
     return f"💎 Kolleksiya: <b>{value:,}</b> ball\n".replace(",", " ")
 
 
-def _important_skins_line(value) -> str:
+def _important_skins_line(value, names=None) -> str:
     try:
         items = json.loads(value or "[]") if isinstance(value, str) else (value or [])
         count = len(items) if isinstance(items, list) else 0
     except (TypeError, ValueError):
         count = 0
-    return f"🌟 Muhim skinlar: <b>{count} ta</b>\n" if count else ""
+    if not count:
+        return ""
+    if names:
+        safe_names = [escape(str(name)) for name in names[:8] if str(name).strip()]
+        shown = ", ".join(safe_names)
+        remaining = max(0, len(names) - len(safe_names))
+        if remaining:
+            shown += f" + yana {remaining} ta"
+        if shown:
+            return f"🌟 <b>Muhim skinlar ({count}):</b> {shown}\\n"
+    return f"🌟 Muhim skinlar: <b>{count} ta</b>\\n"
 
 
 def format_listing_preview(d: dict) -> str:
@@ -52,7 +63,7 @@ def format_listing_preview(d: dict) -> str:
     if d.get("skin_count") is not None:
         text += f"🎨 Skin: <b>{d['skin_count']}</b> ta\n"
     text += _collection_line(d.get("collection_value"))
-    text += _important_skins_line(d.get("important_skins"))
+    text += _important_skins_line(d.get("important_skins"), d.get("important_skins_names"))
     links = _links_line(",".join(d.get("account_links", [])))
     if links:
         text += f"\n{links}\n"
@@ -63,7 +74,7 @@ def format_listing_preview(d: dict) -> str:
     return text
 
 
-def format_listing_channel_text(listing: Listing, owner, sold: bool = False) -> str:
+def format_listing_channel_text(listing: Listing, owner, sold: bool = False, skin_names=None) -> str:
     text = f"{_deal_header(listing.deal_type, sold)}\n\n🎮 <b>MLBB AKKAUNT</b>\n\n"
     if listing.current_rank:
         text += f"🏆 Rank: <b>{listing.current_rank}</b>\n"
@@ -78,7 +89,7 @@ def format_listing_channel_text(listing: Listing, owner, sold: bool = False) -> 
     if listing.skin_count is not None:
         text += f"🎨 Skin: <b>{listing.skin_count}</b> ta\n"
     text += _collection_line(getattr(listing, "collection_value", None))
-    text += _important_skins_line(getattr(listing, "important_skins", "[]"))
+    text += _important_skins_line(getattr(listing, "important_skins", "[]"), skin_names)
     links = _links_line(listing.account_links)
     if links:
         text += f"\n{links}\n"
