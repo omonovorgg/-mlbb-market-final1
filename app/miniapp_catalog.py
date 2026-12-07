@@ -61,7 +61,18 @@ async def catalog(request):
             FROM mlbb_skins s
             JOIN mlbb_heroes h ON h.key=s.hero_key
             WHERE s.active=TRUE AND h.active=TRUE
-            ORDER BY s.sort_order, s.name
+            ORDER BY CASE s.rarity
+                WHEN 'legend' THEN 0
+                WHEN 'collector' THEN 1
+                WHEN 'epic' THEN 2
+                WHEN 'zodiac' THEN 3
+                WHEN 'collaboration' THEN 4
+                WHEN 'special' THEN 5
+                WHEN 'starlight' THEN 6
+                WHEN 'elite' THEN 7
+                WHEN 'basic' THEN 8
+                ELSE 9
+            END, s.sort_order, s.name
         """))).mappings().all()
     return _json(request, {
         "heroes": [
