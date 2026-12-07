@@ -404,6 +404,7 @@
       '<div class="balance-grid balance-grid-single"><div class="balance-card"><small>Hisobingizdagi balans</small><strong>' + money(user.balance) + '</strong></div></div></section>' +
       '<div class="menu-list">' +
       menuRow("▤","Buyurtmalarim","Sotib olishlar va to‘lov holati","orders") +
+      menuRow("＋","Yangi e’lon berish","Yangi akkauntni marketplace’ga joylash","continue-sell") +
       menuRow("▣","Mening e’lonlarim","E’lonlarni bot orqali boshqarish","my-listings") +
       menuRow("＋","Balansni to‘ldirish","So‘m balansini to‘ldirish","deposit") +
       menuRow("🎮", user.mlbbGameId ? "MLBB ID ulangan" : "MLBB ID’ni saqlash", user.mlbbGameId ? ("ID " + user.mlbbGameId + " · Server " + user.mlbbZoneId + " · tasdiqlanmagan") : "Game ID va Server ID ma’lumotlarini saqlash", "mlbb-account") +
@@ -525,7 +526,7 @@
       '<span><strong>' + esc(hero.name) + '</strong><small>' + state.catalog.skins.filter(s => s.heroKey === hero.key).length + ' ta skin</small></span><span class="chevron">›</span></button>'
     ).join("");
     openSheet("Hero va skin tanlash", '<p class="form-note">Avval hero tanlang. Keyingi oynada faqat shu heroga tegishli skinlar ko‘rsatiladi.</p>' +
-      (heroButtons || emptyState("Hero katalogi bo‘sh","Admin panelga hero va rasm qo‘shilishi kerak.","♢")) +
+      '<div class="hero-picker-list">' + (heroButtons || emptyState("Hero katalogi bo‘sh","Admin panelga hero va rasm qo‘shilishi kerak.","♢")) + '</div>' +
       '<div class="button-row"><button class="btn btn-quiet" data-action="clear-skins">Tanlovni tozalash</button><button class="btn btn-primary" data-action="apply-skins" style="flex:1">Tanlanganlarni qo‘llash · ' + state.selectedSkins.length + '</button></div>');
   }
 
