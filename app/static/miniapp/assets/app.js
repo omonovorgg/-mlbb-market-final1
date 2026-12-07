@@ -3,12 +3,6 @@
 
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
-  function syncTelegramViewport() {
-    if (!tg) return;
-    const height = Number(tg.viewportStableHeight || tg.viewportHeight || 0);
-    if (height > 0) document.documentElement.style.setProperty("--tg-viewport-height", height + "px");
-  }
-
   let fullscreenRequested = false;
   let fullscreenConfirmed = !!(tg && tg.isFullscreen);
 
