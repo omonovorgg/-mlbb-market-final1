@@ -51,7 +51,7 @@ async def user(request):
             int(tg["id"]) in config.super_admin_ids
             or await s.scalar(select(Admin).where(Admin.telegram_id == int(tg["id"])))
         )
-        return _json(request, {"user":{"id":u.telegram_id,"username":u.username,"name":u.first_name,"balance":u.balance or 0,"diamonds":u.diamonds or 0,"coins":u.game_coins or 0,"vr":u.vr_balance or 0,"luckyDiscount":u.lucky_discount or 0,"luckyExtraSpins":u.lucky_extra_spins or 0,"luckyAdCredit":u.lucky_ad_credit or 0,"luckyGift":u.lucky_gift,"admin":bool(admin),"botUsername":config.bot_username}})
+        return _json(request, {"user":{"id":u.telegram_id,"username":u.username,"name":u.first_name,"balance":u.balance or 0,"diamonds":u.diamonds or 0,"coins":u.game_coins or 0,"luckyDiscount":u.lucky_discount or 0,"luckyExtraSpins":u.lucky_extra_spins or 0,"luckyAdCredit":u.lucky_ad_credit or 0,"luckyGift":u.lucky_gift,"admin":bool(admin),"botUsername":config.bot_username}})
 
 
 async def listings(request):
@@ -71,31 +71,11 @@ async def listings(request):
             media=(await s.execute(select(ListingMedia).where(ListingMedia.listing_id==l.id))).scalars().all()
             promo = l.promo_level if l.promo_until and l.promo_until > now else "NONE"
             out.append({"id":l.id,"title":f"{l.current_rank} • {l.hero_count} hero • {l.skin_count} skin",
-                        "category":"Account","price":l.price,"vrPrice":0,
+                        "category":"Account","price":l.price,
                         "seller":u.username or u.first_name or "Seller","ownerId":u.telegram_id,"badge":promo if promo!="NONE" else ("TOP" if l.is_top else "Marketplace"),
                         "promo":promo,"rank":l.current_rank,"peakRank":l.peak_rank,"heroCount":l.hero_count,"skinCount":l.skin_count,
                         "links":[x for x in (l.account_links or "").split(",") if x],"description":l.description or "","mediaCount":len(media)})
         return _json(request, {"items":out})
-
-
-async def buy_vr(request):
-    tg=_init_user(_raw(request)); body=await request.json()
-    amount_vr=int(body.get("amountVr",0)); rate=await _setting_int("vr_som_rate",20)
-    if amount_vr < 50 or amount_vr > 100000 or amount_vr % 50 != 0:
-        raise web.HTTPBadRequest(text="VR miqdori 50 dan boshlanadi va 50 ga karrali bo'lishi kerak")
-    cost=amount_vr*rate; tg_id=int(tg["id"])
-    if not await balance_service.atomic_debit(tg_id,cost):
-        raise web.HTTPBadRequest(text="So'm balans yetarli emas")
-    async with async_session() as s:
-        u=await s.scalar(select(User).where(User.telegram_id==tg_id))
-        if not u:
-            await balance_service.atomic_credit(tg_id,cost); raise web.HTTPBadRequest(text="User not found")
-        u.vr_balance=(u.vr_balance or 0)+amount_vr
-        await s.commit()
-    u2=await user_service.get_by_tg(tg_id)
-    await transaction_service.create(user_id=u2.id,amount=-cost,ttype="vr_purchase",
-                                     description=f"{amount_vr} VR sotib olindi")
-    return _json(request,{"ok":True,"vr":amount_vr,"cost":cost})
 
 
 async def ads(request):
@@ -132,21 +112,56 @@ async def ad_click(request):
 
 
 async def promote_listing(request):
-    tg=_init_user(_raw(request)); body=await request.json()
-    lid=int(body.get("listingId",0)); tier=str(body.get("tier","TOP")).upper(); tg_id=int(tg["id"])
-    setting={"TOP":"promo_top_vr","VIP":"promo_vip_vr","ULTRA":"promo_ultra_vr"}.get(tier)
-    if not setting: raise web.HTTPBadRequest(text="Noto'g'ri promo")
-    cost=await _setting_int(setting,{"TOP":50,"VIP":100,"ULTRA":200}[tier])
-    hours={"TOP":24,"VIP":72,"ULTRA":168}[tier]
+    tg = _init_user(_raw(request))
+    body = await request.json()
+    listing_id = int(body.get("listingId", 0))
+    tier = str(body.get("tier", "TOP")).upper()
+    tg_id = int(tg["id"])
+
+    pricing = {
+        "TOP": ("promo_top_price_som", 1000, 24),
+        "VIP": ("promo_vip_price_som", 2000, 72),
+        "ULTRA": ("promo_ultra_price_som", 4000, 168),
+    }
+    if tier not in pricing:
+        raise web.HTTPBadRequest(text="Noto'g'ri promo turi")
+    setting_key, default_cost, hours = pricing[tier]
+    cost = await _setting_int(setting_key, default_cost)
+
     async with async_session() as s:
-        u=await s.scalar(select(User).where(User.telegram_id==tg_id))
-        l=await s.get(Listing,lid)
-        if not u or not l or l.user_id != u.id: raise web.HTTPForbidden(text="Bu e'lon sizniki emas")
-        if l.status!="ACTIVE" or not l.marketplace_enabled: raise web.HTTPBadRequest(text="E'lon Marketplace'da faol emas")
-        if (u.vr_balance or 0)<cost: raise web.HTTPBadRequest(text="VR yetarli emas")
-        u.vr_balance-=cost; l.promo_level=tier; l.promo_until=datetime.utcnow()+timedelta(hours=hours); l.is_top=True
+        u = await s.scalar(select(User).where(User.telegram_id == tg_id).with_for_update())
+        l = await s.get(Listing, listing_id)
+        if not u or not l or l.user_id != u.id:
+            raise web.HTTPForbidden(text="Bu e'lon sizniki emas")
+        if l.status != "ACTIVE" or not l.marketplace_enabled:
+            raise web.HTTPBadRequest(text="E'lon Marketplace'da faol emas")
+        if cost < 0:
+            raise web.HTTPBadRequest(text="Promo narxi noto'g'ri")
+        if (u.balance or 0) < cost:
+            raise web.HTTPBadRequest(text="So'm balans yetarli emas")
+
+        u.balance = (u.balance or 0) - cost
+        l.promo_level = tier
+        l.promo_until = datetime.utcnow() + timedelta(hours=hours)
+        l.is_top = True
+        user_id = u.id
+        new_balance = u.balance
         await s.commit()
-    return _json(request,{"ok":True,"tier":tier,"cost":cost,"hours":hours})
+
+    await transaction_service.create(
+        user_id=user_id,
+        amount=-cost,
+        ttype="marketplace_promo",
+        description=f"{tier} promo uchun to'lov",
+        related_listing_id=listing_id,
+    )
+    return _json(request, {
+        "ok": True,
+        "tier": tier,
+        "costSom": cost,
+        "balance": new_balance,
+        "hours": hours,
+    })
 
 
 async def orders(request):
@@ -157,7 +172,7 @@ async def orders(request):
         rows=(await s.execute(select(MarketplaceOrder,Listing).join(Listing,Listing.id==MarketplaceOrder.listing_id)
                               .where((MarketplaceOrder.buyer_id==u.id)|(MarketplaceOrder.seller_id==u.id))
                               .order_by(MarketplaceOrder.created_at.desc()).limit(50))).all()
-        return _json(request,{"items":[{"id":o.id,"listingId":o.listing_id,"priceVr":o.price_vr,"priceSom":o.price_som,
+        return _json(request,{"items":[{"id":o.id,"listingId":o.listing_id,"priceSom":o.price_som,
                                        "paymentId":o.payment_external_id,"status":o.status,
                                        "role":"BUYER" if o.buyer_id==u.id else "SELLER","title":f"{l.current_rank} • {l.hero_count} hero • {l.skin_count} skin"}
                                       for o,l in rows]})
@@ -291,69 +306,57 @@ async def buy_diamonds(request):
 
 
 async def game(request):
-    tg=_init_user(_raw(request)); body=await request.json()
-    name=str(body.get("game","coin_flip"))
-    currency=str(body.get("currency","game")).lower()
-    stake_raw=int(body.get("stake",25))
-    # Game coin remains the default/backward-compatible mode. VR mode is optional
-    # and uses the same server-side game engine; VR cannot be withdrawn to so'm.
-    if currency not in {"game","vr"}:
-        raise web.HTTPBadRequest(text="Unknown currency")
-    max_stake=5000 if currency=="vr" else 1000
-    min_stake=10 if currency=="vr" else 1
-    stake=max(min_stake,min(stake_raw,max_stake))
-    tg_id=int(tg["id"])
+    tg = _init_user(_raw(request))
+    body = await request.json()
+    name = str(body.get("game", "coin_flip"))
+    currency = str(body.get("currency", "game")).lower()
+    if currency != "game":
+        raise web.HTTPBadRequest(text="Faqat Game Coin ishlatiladi")
+    stake_raw = int(body.get("stake", 25))
+    stake = max(1, min(stake_raw, 1000))
+    tg_id = int(tg["id"])
 
     async with async_session() as s:
-        u=await s.scalar(select(User).where(User.telegram_id==tg_id))
-        balance=(u.vr_balance or 0) if currency=="vr" else (u.game_coins or 0)
-        if not u or balance<stake:
-            raise web.HTTPBadRequest(text=f"{'VR' if currency=='vr' else 'Coin'} yetarli emas")
+        u = await s.scalar(select(User).where(User.telegram_id == tg_id))
+        if not u:
+            raise web.HTTPNotFound(text="User not found")
+        if (u.game_coins or 0) < stake:
+            raise web.HTTPBadRequest(text="Game Coin yetarli emas")
+        u.game_coins = (u.game_coins or 0) - stake
 
-        if currency=="vr":
-            u.vr_balance-=stake
-        else:
-            u.game_coins-=stake
-
-        r=random.random()
-        if name=="coin_flip":
-            reward=stake*2 if r<.47 else 0
-            result="WIN" if reward else "LOSE"
-        elif name=="dice":
-            n=random.randint(1,6)
-            reward=stake*3 if n>=5 else 0
-            result=f"Dice: {n}"
-        elif name=="wheel":
-            multiplier=random.choice([0,1,2,3,5])
-            reward=stake*multiplier
-            result=f"Wheel: {multiplier}x"
-        elif name=="mines":
-            reward=stake*2 if r<.42 else 0
-            result="SAFE" if reward else "MINE"
+        r = random.random()
+        if name == "coin_flip":
+            reward = stake * 2 if r < .47 else 0
+            result = "WIN" if reward else "LOSE"
+        elif name == "dice":
+            n = random.randint(1, 6)
+            reward = stake * 3 if n >= 5 else 0
+            result = f"Dice: {n}"
+        elif name == "wheel":
+            multiplier = random.choice([0, 1, 2, 3, 5])
+            reward = stake * multiplier
+            result = f"Wheel: {multiplier}x"
+        elif name == "mines":
+            reward = stake * 2 if r < .42 else 0
+            result = "SAFE" if reward else "MINE"
         else:
             raise web.HTTPBadRequest(text="Unknown game")
 
-        if currency=="vr":
-            u.vr_balance+=reward
-            final_balance=u.vr_balance
-        else:
-            u.game_coins+=reward
-            final_balance=u.game_coins
-
+        u.game_coins = (u.game_coins or 0) + reward
+        final_balance = u.game_coins
         await s.execute(
             text("INSERT INTO game_events (user_id, game, stake, reward) VALUES (:u,:g,:s,:r)"),
-            {"u":tg_id,"g":f"{currency}:{name}","s":stake,"r":reward},
+            {"u": tg_id, "g": f"game:{name}", "s": stake, "r": reward},
         )
         await s.commit()
-        return _json(request,{
-            "ok":True,
-            "currency":currency,
-            "result":result,
-            "reward":reward,
-            "stake":stake,
-            "balance":final_balance,
-            "coins":u.game_coins,
-            "vr":u.vr_balance,
+        return _json(request, {
+            "ok": True,
+            "currency": "game",
+            "result": result,
+            "reward": reward,
+            "stake": stake,
+            "balance": final_balance,
+            "coins": u.game_coins,
         })
 
 
@@ -541,7 +544,6 @@ def register_miniapp_routes(app):
     app.router.add_get("/miniapp/ads",ads)
     app.router.add_get("/miniapp/payment-info",payment_info)
     app.router.add_post("/miniapp/ads/{id}/click",ad_click)
-    app.router.add_post("/miniapp/buy-vr",buy_vr)
     app.router.add_post("/miniapp/promote",promote_listing)
     app.router.add_get("/miniapp/orders",orders)
     app.router.add_post("/miniapp/buy-listing",buy_listing)
