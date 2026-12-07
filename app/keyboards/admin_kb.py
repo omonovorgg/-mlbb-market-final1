@@ -7,6 +7,7 @@ def admin_panel_kb() -> InlineKeyboardMarkup:
          InlineKeyboardButton(text="👥 Foydalanuvchilar", callback_data="ad:users")],
         [InlineKeyboardButton(text="📦 E'lonlar", callback_data="ad:listings"),
          InlineKeyboardButton(text="💳 To'lovlar", callback_data="ad:payments")],
+        [InlineKeyboardButton(text="🎮 MLBB katalog (Hero / Skin)", callback_data="adcat:open")],
         [InlineKeyboardButton(text="💳 Kartalar", callback_data="ad:cards")],
         [InlineKeyboardButton(text="💰 Balanslar", callback_data="ad:balances"),
          InlineKeyboardButton(text="📣 Xabar yuborish", callback_data="ad:broadcast")],
