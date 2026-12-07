@@ -489,7 +489,8 @@
 
   function heroForm(heroKey) {
     const hero = heroKey ? (state.adminCatalog.heroes || []).find(h => h.key === heroKey) : null;
-    const imageUrl = hero && /^https?:\\/\\//i.test(hero.image || "") ? hero.image : "";
+    const imageValue = String(hero && hero.image || "");
+    const imageUrl = hero && (imageValue.startsWith("http://") || imageValue.startsWith("https://")) ? imageValue : "";
     const roleOptions = ["Tank","Fighter","Assassin","Mage","Marksman","Support"];
     const roleSelect = '<option value="">Tanlanmagan</option>' + roleOptions.map(role => '<option value="' + role + '"' + (hero && hero.role === role ? ' selected' : '') + '>' + role + '</option>').join("");
     openSheet(hero ? "Hero tahrirlash" : "Hero qo‘shish", '<form id="hero-form">' +
@@ -508,7 +509,8 @@
     const skin = skinKey ? (state.adminCatalog.skins || []).find(s => s.key === skinKey) : null;
     if (!heroes.length) { toast("Avval hero qo‘shing."); heroForm(); return; }
     const selectedHeroKey = (skin && skin.heroKey) || heroKey || heroes[0].key;
-    const imageUrl = skin && /^https?:\\/\\//i.test(skin.image || "") ? skin.image : "";
+    const imageValue = String(skin && skin.image || "");
+    const imageUrl = skin && (imageValue.startsWith("http://") || imageValue.startsWith("https://")) ? imageValue : "";
     openSheet(skin ? "Skin tahrirlash" : "Hero uchun skin qo‘shish", '<form id="skin-form">' +
       (skin ? '<input type="hidden" name="key" value="' + esc(skin.key) + '">' : '') +
       '<div class="form-field"><label>Hero</label><select name="heroKey" required>' + heroes.map(h => '<option value="' + esc(h.key) + '"' + (h.key === selectedHeroKey ? ' selected' : '') + '>' + esc(h.name) + '</option>').join("") + '</select></div>' +
