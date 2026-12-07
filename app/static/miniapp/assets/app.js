@@ -286,7 +286,8 @@
     else if (state.tab === "profile") view.innerHTML = renderProfile();
     else if (state.tab === "admin") view.innerHTML = renderAdmin();
     else view.innerHTML = renderHome();
-    $$(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === state.tab));
+    const activeNavTab = state.tab === "admin" ? "profile" : state.tab;
+    $(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === activeNavTab));
   }
 
   function setTab(tab) {
@@ -469,6 +470,7 @@
   }
   async function loadAdmin() {
     state.tab = "admin";
+    if (tg && tg.BackButton) tg.BackButton.show();
     if (!state.me || !state.me.admin) {
       state.adminLoading = false;
       state.adminError = "Admin ruxsati topilmadi. Telegram hisobingizni tekshiring.";
