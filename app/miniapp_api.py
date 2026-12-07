@@ -361,16 +361,26 @@ async def game(request):
 
 
 async def admin(request):
-    tg=_init_user(_raw(request)); tg_id=int(tg["id"])
-    async with async_session() as s:
-        ok=tg_id in config.super_admin_ids or await s.scalar(select(Admin).where(Admin.telegram_id==tg_id))
-        if not ok: raise web.HTTPForbidden(text="Admin only")
-        users=await s.scalar(text("SELECT count(*) FROM users"))
-        active=await s.scalar(text("SELECT count(*) FROM listings WHERE status='ACTIVE'"))
-        packages=(await s.execute(text("SELECT id,diamonds,bonus,price,active FROM diamond_packages ORDER BY price"))).mappings().all()
-        ads=(await s.execute(text("SELECT id,title,description,target_url,image_url,pages,starts_at,ends_at,active,views,clicks FROM marketplace_ads ORDER BY id DESC"))).mappings().all()
-        settings={x.key:x.value for x in (await s.execute(select(Setting))).scalars().all()}
-        return _json(request,{"stats":{"users":users,"activeListings":active},"packages":[dict(x) for x in packages],"ads":[dict(x) for x in ads],"settings":settings})
+    tg = _init_user(_raw(request))
+    tg_id = int(tg["id"])
+    async with async_session() as session:
+        is_admin = (
+            tg_id in config.super_admin_ids
+            or await session.scalar(select(Admin).where(Admin.telegram_id == tg_id))
+        )
+        if not is_admin:
+            raise web.HTTPForbidden(text="Admin only")
+
+        users = await session.scalar(text("SELECT count(*) FROM users"))
+        active_listings = await session.scalar(
+            text("SELECT count(*) FROM listings WHERE status='ACTIVE'")
+        )
+        return _json(request, {
+            "stats": {
+                "users": int(users or 0),
+                "activeListings": int(active_listings or 0),
+            }
+        })
 
 
 async def admin_package(request):
