@@ -274,11 +274,36 @@ async def choose_catalog_hero(cb: CallbackQuery, state: FSMContext):
     else:
         body += "\n\nHozircha skin qo'shilmagan."
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="➕ Shu heroga skin qo'shish", callback_data="adcat:skin_add")],
+        [InlineKeyboardButton(text="➕ Shu heroga skin qo'shish", callback_data=f"adcat:skinfor:{hero_key}")],
         [InlineKeyboardButton(text="⬅️ Hero ro'yxati", callback_data="adcat:list:0")],
         [InlineKeyboardButton(text="⬅️ Katalog menyusi", callback_data="adcat:open")],
     ])
     await safe_edit(cb, body, reply_markup=kb)
+    await safe_answer(cb)
+
+
+@router.callback_query(F.data.startswith("adcat:skinfor:"))
+async def start_skin_for_hero(cb: CallbackQuery, state: FSMContext):
+    hero_key = cb.data.rsplit(":", 1)[1]
+    async with async_session() as session:
+        hero_name = await session.scalar(
+            text("SELECT name FROM mlbb_heroes WHERE key=:key AND active=TRUE"),
+            {"key": hero_key}
+        )
+    if not hero_name:
+        await safe_answer(cb, "Hero topilmadi yoki yashirilgan.", show_alert=True)
+        return
+    await state.clear()
+    await state.update_data(catalog_mode="pick_skin", pending_hero_key=hero_key)
+    await state.set_state(AdminCatalog.skin_name)
+    await safe_edit(
+        cb,
+        f"🎨 <b>{escape(hero_name)}</b> uchun yangi skin nomini yuboring.\\n\\n"
+        "Masalan: Aspirants Angela. Rasmni keyin qo'shishingiz mumkin.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="adcat:cancel")]
+        ])
+    )
     await safe_answer(cb)
 
 
