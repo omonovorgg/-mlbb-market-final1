@@ -215,14 +215,34 @@
   }
 
   function skinTiles() {
-    const seenHeroes = new Set();
     const skins = [];
-    for (const skin of state.catalog.skins) {
-      if (seenHeroes.has(skin.heroKey)) continue;
-      seenHeroes.add(skin.heroKey);
-      skins.push(skin);
+    const usedHeroes = new Set();
+    const rarityOrder = ["legend", "collector", "epic", "zodiac", "collaboration", "special", "starlight", "elite", "basic", "limited"];
+
+    // Feature a real mix of skin grades instead of showing the first
+    // database row for each hero (which happened to be mostly LIMITED).
+    for (const rarity of rarityOrder) {
+      const skin = state.catalog.skins.find(item =>
+        String(item.rarity || "basic").toLowerCase() === rarity &&
+        !usedHeroes.has(item.heroKey)
+      );
+      if (skin) {
+        skins.push(skin);
+        usedHeroes.add(skin.heroKey);
+      }
       if (skins.length >= 10) break;
     }
+
+    // Fill any remaining slots with different heroes, preserving variety.
+    if (skins.length < 10) {
+      for (const skin of state.catalog.skins) {
+        if (usedHeroes.has(skin.heroKey)) continue;
+        skins.push(skin);
+        usedHeroes.add(skin.heroKey);
+        if (skins.length >= 10) break;
+      }
+    }
+
     if (!skins.length) return emptyState("Skin katalogi bo‘sh", "Admin katalogdagi skinlarga artwork qo‘shishi mumkin.", "✧");
     return '<div class="skin-row">' + skins.map(skin =>
       '<button class="skin-chip ' + rarityClass(skin.rarity) + '-card" data-action="choose-skin" data-key="' + esc(skin.key) + '">' +
