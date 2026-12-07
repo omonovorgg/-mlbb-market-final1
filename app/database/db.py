@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from sqlalchemy import text
@@ -242,6 +245,33 @@ async def init_db():
             VALUES (:key, :name, '', NULL, NULL, TRUE, :sort)
             ON CONFLICT (key) DO NOTHING
         """), hero_seed)
+
+        # Full MLBB catalogue snapshot, synced from MLBBDex / the community wiki.
+        # Keep admin visibility and uploaded artwork when refreshing seeded metadata.
+        seed_path = Path(__file__).resolve().parent.parent / "data" / "mlbb_catalog_seed.json"
+        if seed_path.exists():
+            catalogue = json.loads(seed_path.read_text(encoding="utf-8"))
+            await conn.execute(text("""
+                INSERT INTO mlbb_heroes (key, name, role, image_url, image_data, active, sort_order)
+                VALUES (:key, :name, :role, :image_url, NULL, TRUE, :sort)
+                ON CONFLICT (key) DO UPDATE SET
+                    name=EXCLUDED.name,
+                    role=EXCLUDED.role,
+                    image_url=COALESCE(mlbb_heroes.image_url, EXCLUDED.image_url),
+                    image_data=mlbb_heroes.image_data,
+                    sort_order=EXCLUDED.sort_order
+            """), catalogue["heroes"])
+            await conn.execute(text("""
+                INSERT INTO mlbb_skins (key, hero_key, name, rarity, image_url, image_data, active, sort_order)
+                VALUES (:key, :hero_key, :name, :rarity, :image_url, NULL, TRUE, :sort)
+                ON CONFLICT (key) DO UPDATE SET
+                    hero_key=EXCLUDED.hero_key,
+                    name=EXCLUDED.name,
+                    rarity=EXCLUDED.rarity,
+                    image_url=COALESCE(mlbb_skins.image_url, EXCLUDED.image_url),
+                    image_data=mlbb_skins.image_data,
+                    sort_order=EXCLUDED.sort_order
+            """), catalogue["skins"])
         await conn.execute(text("INSERT INTO diamond_packages (diamonds,bonus,price) SELECT * FROM (VALUES (86,0,12000),(172,8,23000),(257,15,34000),(514,40,65000),(1050,100,125000),(2195,250,250000)) v(diamonds,bonus,price) WHERE NOT EXISTS (SELECT 1 FROM diamond_packages)"))
     # Seed default settings
     from app.services.settings_service import settings_service
