@@ -215,7 +215,8 @@ class ChannelService:
                 return False
             owner = await UserRepo.get_by_id(session, l.user_id)
             media = list(await MediaRepo.get_for_listing(session, listing_id))
-            text = "🔥 <b>TOP REKLAMA</b>\n\n" + format_listing_channel_text(l, owner)
+            skin_names = await self._important_skin_names(session, getattr(l, "important_skins", "[]"))
+            text = "🔥 <b>TOP REKLAMA</b>\n\n" + format_listing_channel_text(l, owner, skin_names=skin_names)
             kb = self._seller_kb(owner, l.deal_type)
         try:
             if not media:
