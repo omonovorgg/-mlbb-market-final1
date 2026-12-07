@@ -95,6 +95,15 @@
 
   maximizeTelegramApp();
 
+  // Graceful fallback for deleted/blocked remote artwork URLs.
+  document.addEventListener("error", event => {
+    const image = event.target;
+    if (image && image.tagName === "IMG" && image.classList.contains("art-stage-image")) {
+      const stage = image.closest(".art-stage");
+      if (stage) stage.classList.add("image-error");
+    }
+  }, true);
+
   const $ = (selector, root) => (root || document).querySelector(selector);
   const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
   const money = value => new Intl.NumberFormat("uz-UZ").format(Number(value || 0)) + " so'm";
@@ -185,6 +194,7 @@
     return '<div class="' + frameClass + '">' +
       '<img class="art-stage-backdrop" src="' + src + '" alt="" aria-hidden="true" loading="lazy">' +
       '<img class="art-stage-image" src="' + src + '" alt="' + label + '" loading="lazy">' +
+      '<div class="art-stage-fallback" aria-hidden="true"><strong>' + esc((name || "?").slice(0, 1).toUpperCase()) + '</strong><small>Artwork yuklanmadi</small></div>' +
       '</div>';
   }
   function skinArtwork(skin) {
@@ -569,14 +579,19 @@
     }
     state.detailId = listing.id;
     const skins = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
-    const skinPreview = skins.slice(0, 4).map(s =>
-      '<span class="skin-name-chip">' + esc(s.name) + '</span>'
+    const skinCards = skins.map(skin =>
+      '<article class="detail-skin">' + skinArtwork(skin) +
+      '<strong>' + esc(skin.name) + '</strong>' +
+      '<span class="detail-skin-hero">' + esc(heroByKey(skin.heroKey)?.name || "") + '</span></article>'
     ).join("");
+    const skinGallery = skins.length
+      ? '<section class="detail-skin-section"><div class="detail-skin-heading"><h3>Muhim skinlar</h3><span>' + skins.length + ' ta</span></div><div class="detail-skins detail-skin-gallery">' + skinCards + '</div></section>'
+      : "";
     openSheet("Akkaunt haqida", '<div class="detail-art"><strong>' + esc(listing.rank || "MLBB Account") + '</strong></div>' +
       '<p class="eyebrow">QISQA MA’LUMOT · #' + listing.id + '</p><h2>' + esc(listing.title) + '</h2>' +
       '<div class="detail-price">' + money(listing.price) + '</div><p class="subtext">Sotuvchi: ' + esc(listing.seller) + '</p>' +
       '<div class="detail-grid"><div class="detail-stat"><strong>' + esc(listing.winRate || 0) + '%</strong><small>Win Rate</small></div><div class="detail-stat"><strong>' + num(listing.heroCount) + '</strong><small>Hero</small></div><div class="detail-stat"><strong>' + num(listing.skinCount) + '</strong><small>Skin</small></div><div class="detail-stat"><strong>' + esc(listing.peakRank || "—") + '</strong><small>Peak rank</small></div></div>' +
-      (skins.length ? '<h3>Muhim skinlar</h3><div class="skin-name-list">' + skinPreview + (skins.length > 4 ? '<span class="skin-name-chip">+' + (skins.length - 4) + ' ta</span>' : '') + '</div>' : '') +
+      skinGallery +
       '<p class="form-note">To‘liq tavsif, media va sotuvchining e’lon matni kanal postida.</p>' +
       '<div class="button-row">' +
       (listing.channelUrl ? '<button class="btn btn-secondary" data-action="open-channel-post" data-url="' + esc(listing.channelUrl) + '" style="flex:1">To‘liq e’lon ↗</button>' : '<button class="btn btn-secondary" disabled style="flex:1">Kanal havolasi tayyor emas</button>') +
