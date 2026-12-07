@@ -47,7 +47,7 @@ jobs:
         env:
           BOT_TOKEN: "000000:TEST"
         run: |
-          python -c "from app.miniapp_api import register_miniapp_routes; from app.miniapp_catalog import register_catalog_routes; from app.handlers.listing_create import router; from app.handlers.admin import admin_router; from app.handlers.start import router as start_router; from app.services.channel_service import channel_service; print('Application, channel deep link and admin imports OK')"
+          python -c "from app.miniapp_api import register_miniapp_routes; from app.miniapp_catalog import register_catalog_routes; from app.handlers.listing_create import router, _skin_picker_webapp_keyboard; from app.handlers.admin import admin_router; from app.handlers.start import router as start_router; from app.services.channel_service import channel_service; kb=_skin_picker_webapp_keyboard('main_hero'); assert kb.keyboard[0][0].web_app.url.endswith('/miniapp/skin-picker?mode=main_hero'); print('Application imports and visual hero-picker keyboard OK')"
           python -c "from aiohttp import web; from app.miniapp_api import register_miniapp_routes; app=web.Application(); register_miniapp_routes(app); print('Mini App routes registered:', len(list(app.router.routes())))"
       - name: Check Mini App static assets
         run: |
