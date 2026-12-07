@@ -16,7 +16,7 @@ from app.utils.security import safe_edit, safe_answer
 from app.services.listing_service import listing_service
 from app.services.settings_service import settings_service
 from app.services.balance_service import balance_service
-from app.config import RANK_OPTIONS, config
+from app.config import RANK_OPTIONS, config, MAX_IMPORTANT_SKINS
 from app.database.db import async_session
 from app.database.repository import UserRepo
 
@@ -60,7 +60,7 @@ def _skin_picker_webapp_keyboard(mode: str, hero_key: str = "", selected_keys: l
     if hero_key:
         params["mainHero"] = hero_key
     if selected_keys:
-        params["selected"] = ",".join(str(key) for key in selected_keys[:30])
+        params["selected"] = ",".join(str(key) for key in selected_keys[:MAX_IMPORTANT_SKINS])
     url = picker_url + "?" + urlencode(params)
     rows = [[KeyboardButton(text="🎮 Katalogni ochish", web_app=WebAppInfo(url=url))]]
     if mode == "skins":
@@ -137,7 +137,7 @@ async def change_skin_hero_page(cb: CallbackQuery, state: FSMContext):
 
 
 async def _skin_names(keys: list[str]) -> list[str]:
-    keys = [str(key) for key in (keys or [])[:30] if key]
+    keys = [str(key) for key in (keys or [])[:MAX_IMPORTANT_SKINS] if key]
     if not keys:
         return []
     params = {f"k{i}": key for i, key in enumerate(keys)}
@@ -197,8 +197,8 @@ async def toggle_important_skin(cb: CallbackQuery, state: FSMContext):
     if skin_key in selected:
         selected.remove(skin_key)
     else:
-        if len(selected) >= 30:
-            await safe_answer(cb, "Bir e'londa ko'pi bilan 30 ta muhim skin tanlash mumkin.", show_alert=True)
+        if len(selected) >= MAX_IMPORTANT_SKINS:
+            await safe_answer(cb, "Bir e'londa ko'pi bilan 6 ta muhim skin tanlash mumkin.", show_alert=True)
             return
         selected.append(skin_key)
     await state.update_data(draft=draft)
@@ -294,7 +294,7 @@ async def handle_miniapp_handoff(msg: Message, state: FSMContext):
             await msg.answer("Tanlov oynasi eskirgan yoki ma'lumot noto'g'ri. Qayta oching.", reply_markup=ReplyKeyboardRemove())
             return
         skin_keys = list(dict.fromkeys(str(key).strip() for key in raw_keys if isinstance(key, str) and key.strip()))
-        if len(skin_keys) > 30:
+        if len(skin_keys) > MAX_IMPORTANT_SKINS:
             await msg.answer("Bir e'londa ko'pi bilan 30 ta muhim skin tanlash mumkin.", reply_markup=ReplyKeyboardRemove())
             return
         skin_names = await _skin_names(skin_keys)
