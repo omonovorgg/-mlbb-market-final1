@@ -76,6 +76,32 @@ async def open_listing(cb: CallbackQuery):
     await safe_answer(cb)
 
 
+@router.callback_query(F.data.startswith("republish:"))
+async def retry_failed_listing(cb: CallbackQuery):
+    listing_id = int(cb.data.split(":", 1)[1])
+    listing = await listing_service.get(listing_id)
+    user = await user_service.get_by_tg(cb.from_user.id)
+    if not listing or not user or listing.user_id != user.id:
+        await safe_answer(cb, "E'lon topilmadi yoki sizga tegishli emas.", show_alert=True)
+        return
+    if listing.status != "FAILED":
+        await safe_answer(cb, "Faqat joylanmagan e'lonni qayta yuborish mumkin.", show_alert=True)
+        return
+    await safe_answer(cb, "⏳ E'lon qayta yuborilmoqda...")
+    ok, message = await listing_service.activate_and_publish(listing_id, cb.from_user.id)
+    if ok:
+        await safe_edit(cb, f"✅ <b>E'lon #{listing_id} kanalga va Marketplace'ga joylandi.</b>")
+    elif message.startswith("INSUFFICIENT:"):
+        _, needed, current = message.split(":", 2)
+        await safe_edit(
+            cb,
+            f"❌ Balans yetarli emas. Kerak: <b>{int(needed):,} so'm</b>; mavjud: "
+            f"<b>{int(current):,} so'm</b>.".replace(",", " ")
+        )
+    else:
+        await safe_edit(cb, f"❌ {message}")
+
+
 @router.callback_query(F.data.startswith("sold:"))
 async def mark_sold(cb: CallbackQuery):
     lid = int(cb.data.split(":", 1)[1])

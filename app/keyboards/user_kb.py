@@ -101,10 +101,12 @@ def my_listings_kb() -> InlineKeyboardMarkup:
 
 def listing_actions_kb(listing_id: int, status: str, is_top: bool = False) -> InlineKeyboardMarkup:
     rows = []
-    if status in ("ACTIVE", "DRAFT"):
+    if status in ("ACTIVE", "DRAFT", "FAILED"):
         rows.append([InlineKeyboardButton(text="✏️ Tahrirlash", callback_data=f"edit:{listing_id}")])
         rows.append([InlineKeyboardButton(text="💰 Narxni o'zgartirish", callback_data=f"pricech:{listing_id}")])
         rows.append([InlineKeyboardButton(text="✅ Sotildi", callback_data=f"sold:{listing_id}")])
+    if status == "FAILED":
+        rows.append([InlineKeyboardButton(text="🔁 Qayta joylash", callback_data=f"republish:{listing_id}")])
     if status == "ACTIVE" and not is_top:
         rows.append([InlineKeyboardButton(text="🔥 TOP qilish", callback_data=f"top:{listing_id}")])
     if status != "DELETED":

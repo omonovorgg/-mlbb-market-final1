@@ -76,7 +76,9 @@ class ListingRepo:
     @staticmethod
     async def user_listings(session: AsyncSession, uid: int, status: Optional[str] = None) -> Sequence[Listing]:
         q = select(Listing).where(Listing.user_id == uid)
-        if status:
+        if status == "DRAFT":
+            q = q.where(Listing.status.in_(["DRAFT", "FAILED"]))
+        elif status:
             q = q.where(Listing.status == status)
         q = q.order_by(desc(Listing.created_at))
         r = await session.execute(q)

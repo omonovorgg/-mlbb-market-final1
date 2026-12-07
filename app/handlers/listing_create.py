@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from aiogram import Router, F
 from aiogram.filters import StateFilter
 from aiogram.types import (Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove, WebAppInfo)
@@ -21,6 +23,8 @@ from app.database.db import async_session
 from app.database.repository import UserRepo
 
 router = Router(name="listing_create")
+logger = logging.getLogger(__name__)
+_PUBLISH_LOCKS: dict[int, asyncio.Lock] = {}
 
 async def _preview_edit_done(state: FSMContext) -> bool:
     data = await state.get_data()
@@ -697,6 +701,25 @@ async def edit_field(cb: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "publish_listing", StateFilter(ListingCreate.preview))
 async def publish(cb: CallbackQuery, state: FSMContext):
+    lock = _PUBLISH_LOCKS.setdefault(cb.from_user.id, asyncio.Lock())
+    async with lock:
+        if await state.get_state() != ListingCreate.preview.state:
+            await safe_answer(cb, "E'lon joylash jarayoni allaqachon bajarilmoqda.")
+            return
+        await state.set_state(ListingCreate.publishing)
+        try:
+            await _publish_listing_flow(cb, state)
+        except Exception:
+            logger.exception("Unhandled publish callback error for user %s", cb.from_user.id)
+            try:
+                await cb.message.answer("❌ E'lonni joylashda texnik xatolik yuz berdi. Balans holatini tekshiring.")
+            except Exception:
+                pass
+        finally:
+            await state.clear()
+
+
+async def _publish_listing_flow(cb: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     draft = data["draft"]
     tg_id = cb.from_user.id
