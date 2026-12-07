@@ -130,6 +130,11 @@
       '<img class="art-stage-image" src="' + src + '" alt="' + label + '" loading="lazy">' +
       '</div>';
   }
+  function skinArtwork(skin) {
+    return artworkStage(skin.image, skin.name, "skin") +
+      '<span class="skin-art-badge ' + rarityClass(skin.rarity) + '">' +
+      esc(rarityLabel(skin.rarity)) + '</span>';
+  }
   function rarityClass(rarity) {
     return "rarity-" + String(rarity || "basic").toLowerCase().replace(/[^a-z]/g, "");
   }
@@ -221,7 +226,7 @@
     if (!skins.length) return emptyState("Skin katalogi bo‘sh", "Admin katalogdagi skinlarga artwork qo‘shishi mumkin.", "✧");
     return '<div class="skin-row">' + skins.map(skin =>
       '<button class="skin-chip ' + rarityClass(skin.rarity) + '-card" data-action="choose-skin" data-key="' + esc(skin.key) + '">' +
-      artworkStage(skin.image, skin.name, "skin") +
+      skinArtwork(skin) +
       '<strong>' + esc(skin.name) + '</strong>' +
       '<small class="skin-meta"><span class="rarity ' + rarityClass(skin.rarity) + '">' + esc(rarityLabel(skin.rarity)) + '</span><span class="skin-hero-name">' + esc(heroByKey(skin.heroKey)?.name || "") + '</span></small></button>'
     ).join("") + '</div>';
@@ -455,7 +460,7 @@
     openSheet(hero.name + " skinlari", '<p class="form-note">Qidirayotgan akkauntda bo‘lishi shart bo‘lgan skinlarni belgilang.</p>' +
       '<div class="detail-skins">' + skins.map(skin =>
         '<button class="detail-skin" data-action="toggle-search-skin" data-key="' + esc(skin.key) + '" style="outline:' + (selected.has(skin.key) ? "2px solid var(--cyan)" : "none") + '">' +
-        artworkStage(skin.image, skin.name, "skin") +
+        skinArtwork(skin) +
         '<strong>' + (selected.has(skin.key) ? "✓ " : "") + esc(skin.name) + '</strong><span class="rarity ' + rarityClass(skin.rarity) + '" style="margin:0 6px 6px">' + esc(rarityLabel(skin.rarity)) + '</span></button>'
       ).join("") + '</div>' +
       (skins.length ? "" : emptyState("Skin topilmadi","Admin ushbu hero uchun skin katalogini to‘ldirishi kerak.","✧")) +
