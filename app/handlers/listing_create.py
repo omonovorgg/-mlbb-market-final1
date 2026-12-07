@@ -16,7 +16,7 @@ from app.utils.security import safe_edit, safe_answer
 from app.services.listing_service import listing_service
 from app.services.settings_service import settings_service
 from app.services.balance_service import balance_service
-from app.config import RANK_OPTIONS
+from app.config import RANK_OPTIONS, config
 from app.database.db import async_session
 from app.database.repository import UserRepo
 
@@ -256,6 +256,9 @@ async def handle_miniapp_handoff(msg: Message, state: FSMContext):
         return
     action = payload.get("action")
     if action == "select_main_hero":
+        if await state.get_state() != ListingCreate.main_hero.state:
+            await msg.answer("Bu tanlov oynasi eskirgan. E'lon yaratishdagi asosiy hero bosqichini qayta oching.", reply_markup=ReplyKeyboardRemove())
+            return
         data = await state.get_data()
         draft = data.get("draft")
         hero_key = str(payload.get("heroKey") or "").strip()
@@ -281,6 +284,9 @@ async def handle_miniapp_handoff(msg: Message, state: FSMContext):
             await msg.answer("8️⃣ <b>Kolleksiya qiymati</b>ni kiriting (masalan: 52000):", reply_markup=cancel_kb())
         return
     if action == "select_important_skins":
+        if await state.get_state() != ListingCreate.skin_hero.state:
+            await msg.answer("Bu skin tanlov oynasi eskirgan. E'lon yaratishdagi skin bosqichini qayta oching.", reply_markup=ReplyKeyboardRemove())
+            return
         data = await state.get_data()
         draft = data.get("draft")
         raw_keys = payload.get("skinKeys", [])
@@ -442,9 +448,24 @@ async def set_main_hero(msg: Message, state: FSMContext):
     if not value:
         await msg.answer("❌ Main Hero nomini kiriting.")
         return
+    hero_key = await _hero_key_by_name(value)
+    if not hero_key:
+        await msg.answer(
+            "❌ Bunday qahramon katalogda topilmadi. "
+            "«🎮 Katalogni ochish» tugmasidan tanlang yoki hero nomini to‘liq yozing."
+        )
+        return
+    async with async_session() as session:
+        hero = (await session.execute(
+            text("SELECT name FROM mlbb_heroes WHERE key=:key AND active=TRUE"),
+            {"key": hero_key},
+        )).first()
+    if not hero:
+        await msg.answer("❌ Qahramon katalogdan topilmadi. Qayta tanlang.")
+        return
     data = await state.get_data()
-    data["draft"]["main_hero"] = value
-    data["draft"]["main_hero_key"] = await _hero_key_by_name(value)
+    data["draft"]["main_hero"] = hero[0]
+    data["draft"]["main_hero_key"] = hero_key
     await state.update_data(draft=data["draft"])
     if await _preview_edit_done(state):
         await msg.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
