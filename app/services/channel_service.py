@@ -4,7 +4,8 @@ import asyncio
 from html import escape
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaPhoto, InputMediaVideo, ReplyParameters
-from sqlalchemy import select
+from sqlalchemy import select, text
+from app.config import MAX_IMPORTANT_SKINS
 import logging
 from app.config import config
 from app.database.db import async_session
@@ -35,7 +36,7 @@ class ChannelService:
             keys = json.loads(value or "[]") if isinstance(value, str) else (value or [])
             if not isinstance(keys, list):
                 return []
-            keys = [str(key) for key in keys[:30] if key]
+            keys = [str(key) for key in keys[:MAX_IMPORTANT_SKINS] if key]
         except (TypeError, ValueError):
             return []
         if not keys:
