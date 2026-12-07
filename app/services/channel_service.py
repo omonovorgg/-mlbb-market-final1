@@ -82,7 +82,7 @@ class ChannelService:
             media = list(await MediaRepo.get_for_listing(session, listing_id))
             skin_names = await self._important_skin_names(session, getattr(l, "important_skins", "[]"))
             text = format_listing_channel_text(l, owner, skin_names=skin_names)
-            kb = self._seller_kb(owner, l.deal_type)
+            kb = self._seller_kb(owner, l.deal_type, listing_id)
 
         try:
             if not media:
@@ -334,20 +334,36 @@ class ChannelService:
             logger.exception("test send failed")
             return False
 
-    def _seller_kb(self, owner, deal_type: str = "SALE") -> Optional[InlineKeyboardMarkup]:
+    def _seller_kb(
+        self,
+        owner,
+        deal_type: str = "SALE",
+        listing_id: int | None = None,
+    ) -> Optional[InlineKeyboardMarkup]:
         if not owner:
             return None
+
+        rows = []
+        bot_username = (config.bot_username or "").strip().lstrip("@")
+        if listing_id and bot_username:
+            # Channel deep link opens the bot chat with a listing-specific
+            # /start payload; the bot then launches the authenticated Mini App
+            # at this exact listing.
+            rows.append([InlineKeyboardButton(
+                text="📱 MINI APP'DA KO'RISH",
+                url=f"https://t.me/{bot_username}?start=listing_{int(listing_id)}",
+            )])
+
         seller_url = (
             f"https://t.me/{owner.username}"
             if owner.username
             else f"tg://user?id={owner.telegram_id}"
         )
-        return InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(
-                text=("🔄 ALMASHAMAN" if deal_type == "EXCHANGE" else "🛒 SOTIB OLAMAN"),
-                url=seller_url,
-            )
-        ]])
+        rows.append([InlineKeyboardButton(
+            text=("🔄 ALMASHAMAN" if deal_type == "EXCHANGE" else "🛒 SOTIB OLAMAN"),
+            url=seller_url,
+        )])
+        return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 channel_service = ChannelService()
