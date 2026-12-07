@@ -121,7 +121,7 @@ async def save_hero(request):
             INSERT INTO mlbb_heroes (key,name,role,image_url,image_data,active,sort_order)
             VALUES (:key,:name,:role,:url,:data,:active,:sort)
             ON CONFLICT (key) DO UPDATE SET
-              name=EXCLUDED.name, role=EXCLUDED.role, image_url=EXCLUDED.image_url,
+              name=EXCLUDED.name, role=EXCLUDED.role, image_url=COALESCE(EXCLUDED.image_url, mlbb_heroes.image_url),
               image_data=COALESCE(EXCLUDED.image_data, mlbb_heroes.image_data),
               active=EXCLUDED.active, sort_order=EXCLUDED.sort_order
         """), {
