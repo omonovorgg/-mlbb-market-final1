@@ -42,12 +42,16 @@ jobs:
         env:
           BOT_TOKEN: "000000:TEST"
         run: |
-          python -c "from app.miniapp_api import register_miniapp_routes; from app.miniapp_catalog import register_catalog_routes; from app.handlers.listing_create import router; from app.handlers.admin import admin_router; print('Application and admin imports OK')"
+          python -c "from app.miniapp_api import register_miniapp_routes; from app.miniapp_catalog import register_catalog_routes; from app.handlers.listing_create import router; from app.handlers.admin import admin_router; from app.handlers.start import router as start_router; from app.services.channel_service import channel_service; print('Application, channel deep link and admin imports OK')"
           python -c "from aiohttp import web; from app.miniapp_api import register_miniapp_routes; app=web.Application(); register_miniapp_routes(app); print('Mini App routes registered:', len(list(app.router.routes())))"
       - name: Check Mini App static assets
         run: |
           test -s app/static/miniapp/index.html
           test -s app/static/miniapp/assets/styles.css
           test -s app/static/miniapp/assets/app.js
+          grep -q "requestFullscreen" app/static/miniapp/assets/app.js
+          grep -q "listing_" app/handlers/start.py
+          grep -q "MINI APP'DA KO'RISH" app/services/channel_service.py
+          grep -q "object-fit:contain" app/static/miniapp/assets/styles.css
       - name: Check Mini App JavaScript syntax
         run: node --check app/static/miniapp/assets/app.js
