@@ -298,7 +298,7 @@ async def start_skin_for_hero(cb: CallbackQuery, state: FSMContext):
     await state.set_state(AdminCatalog.skin_name)
     await safe_edit(
         cb,
-        f"🎨 <b>{escape(hero_name)}</b> uchun yangi skin nomini yuboring.\\n\\n"
+        f"🎨 <b>{escape(hero_name)}</b> uchun yangi skin nomini yuboring.\n\n"
         "Masalan: Aspirants Angela. Rasmni keyin qo'shishingiz mumkin.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="❌ Bekor qilish", callback_data="adcat:cancel")]
