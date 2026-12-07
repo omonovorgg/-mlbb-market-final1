@@ -6,7 +6,7 @@ from aiogram.types import TelegramObject
 
 
 class ThrottleMiddleware(BaseMiddleware):
-    def __init__(self, rate: float = 0.5):
+    def __init__(self, rate: float = 0.15):
         self.rate = rate
         self._last = defaultdict(float)
 

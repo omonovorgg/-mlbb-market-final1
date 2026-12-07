@@ -39,13 +39,13 @@ class UserService:
                         u = await UserRepo.get_by_tg(session, tg_user.id)
                         if not u:
                             raise
-                else:
+                elif u.username != tg_user.username or u.first_name != tg_user.first_name:
                     await UserRepo.update_info(
                         session, u, tg_user.username, tg_user.first_name
                     )
                     await session.commit()
 
-                await session.refresh(u)
+                # Scalar columns remain available after close because expire_on_commit=False.
                 return u
 
     async def get_by_tg(self, tg_id: int) -> Optional[User]:

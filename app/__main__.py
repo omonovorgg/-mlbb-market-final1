@@ -135,7 +135,7 @@ async def main():
     )
 
     dp.update.middleware(UserMiddleware())
-    dp.message.middleware(ThrottleMiddleware(rate=0.4))
+    dp.message.middleware(ThrottleMiddleware(rate=0.15))
     dp.include_router(register_all_handlers())
 
     @dp.errors()
