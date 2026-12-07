@@ -1,12 +1,15 @@
 from typing import Optional
 import json
+import asyncio
 from html import escape
 from aiogram import Bot
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaPhoto, InputMediaVideo, ReplyParameters
+from sqlalchemy import select
 import logging
 from app.config import config
 from app.database.db import async_session
-from app.database.repository import ListingRepo, MediaRepo, ChannelPostRepo, UserRepo
+from app.database.repository import ListingRepo, MediaRepo, ChannelPostRepo, UserRepo, SettingRepo
+from app.database.models import ChannelPost, Listing, User
 from app.utils.formatters import format_listing_channel_text
 
 logger = logging.getLogger(__name__)
@@ -333,6 +336,56 @@ class ChannelService:
         except Exception:
             logger.exception("test send failed")
             return False
+
+    async def sync_existing_listing_buttons(self):
+        """Add the Mini App deep-link CTA to already-published active listings once."""
+        if not self._bot or not config.bot_username:
+            return
+
+        marker = "miniapp_listing_buttons_v1"
+        async with async_session() as session:
+            if await SettingRepo.get(session, marker) == "done":
+                return
+            rows = (await session.execute(
+                select(ChannelPost, Listing, User)
+                .join(Listing, Listing.id == ChannelPost.listing_id)
+                .join(User, User.id == Listing.user_id)
+                .where(
+                    Listing.status == "ACTIVE",
+                    Listing.marketplace_enabled.is_(True),
+                )
+                .order_by(ChannelPost.id.desc())
+                .limit(300)
+            )).all()
+
+        updated = 0
+        for post, listing, owner in rows:
+            markup = self._seller_kb(owner, listing.deal_type, listing.id)
+            if markup:
+                try:
+                    await self._bot.edit_message_reply_markup(
+                        chat_id=post.channel_id,
+                        message_id=post.message_id,
+                        reply_markup=markup,
+                    )
+                    updated += 1
+                except Exception as exc:
+                    # Telegram reports "message is not modified" when a retry
+                    # encounters a post which already has the current keyboard.
+                    if "message is not modified" not in str(exc).lower():
+                        logger.warning(
+                            "Could not update Mini App button for listing #%s: %s",
+                            listing.id, exc,
+                        )
+            await asyncio.sleep(0.25)
+
+        async with async_session() as session:
+            await SettingRepo.set(session, marker, "done")
+            await session.commit()
+        logger.info(
+            "Mini App channel buttons synced: %s/%s existing posts",
+            updated, len(rows),
+        )
 
     def _seller_kb(
         self,
