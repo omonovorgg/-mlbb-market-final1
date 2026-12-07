@@ -304,6 +304,7 @@ async def filtered_listings(request):
                 "title": f"{listing.current_rank} · {listing.hero_count} hero · {listing.skin_count} skin",
                 "price": int(listing.price or 0),
                 "seller": seller.username or seller.first_name or "Seller",
+                "sellerUsername": seller.username or "",
                 "ownerId": seller.telegram_id,
                 "rank": listing.current_rank,
                 "peakRank": listing.peak_rank,

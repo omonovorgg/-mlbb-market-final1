@@ -236,6 +236,8 @@ async def buy_listing(request):
         buyer=await s.scalar(select(User).where(User.telegram_id==tg_id))
         l=await s.get(Listing,lid)
         if not buyer or not l: raise web.HTTPNotFound(text="E'lon topilmadi")
+        if l.user_id == buyer.id:
+            raise web.HTTPForbidden(text="O'z e'loningizni sotib olmaysiz")
         if l.status!="ACTIVE" or not l.marketplace_enabled: raise web.HTTPBadRequest(text="Akkaunt hozir sotuvda emas")
         existing=await s.scalar(select(MarketplaceOrder).where(
             MarketplaceOrder.listing_id==lid,

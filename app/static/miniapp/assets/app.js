@@ -586,7 +586,7 @@
       return;
     }
     state.detailId = listing.id;
-    const skins = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
+    const skins = (listing.importantSkins || []).map(skinByKey).filter(Boolean).slice(0, 6);
     const skinCards = skins.map(skin =>
       '<article class="detail-skin">' + skinArtwork(skin) +
       '<strong>' + esc(skin.name) + '</strong>' +
@@ -595,34 +595,76 @@
     const skinGallery = skins.length
       ? '<section class="detail-skin-section"><div class="detail-skin-heading"><h3>Muhim skinlar</h3><span>' + skins.length + ' ta</span></div><div class="detail-skins detail-skin-gallery">' + skinCards + '</div></section>'
       : "";
-    openSheet("Akkaunt haqida", '<div class="detail-art"><strong>' + esc(listing.rank || "MLBB Account") + '</strong></div>' +
+    const mainHeroName = String(listing.mainHero || "").trim().toLowerCase();
+    const mainHero = state.catalog.heroes.find(hero =>
+      hero.key.toLowerCase() === mainHeroName || hero.name.toLowerCase() === mainHeroName
+    );
+    const rankMarkup = '<span class="detail-art-rank">' + esc(listing.rank || "MLBB Account") + '</span>';
+    const detailArtwork = skins.length
+      ? '<div class="detail-art detail-art-skins" style="grid-template-columns:repeat(' + Math.min(skins.length, 3) + ',minmax(0,1fr));grid-template-rows:repeat(' + Math.ceil(skins.length / 3) + ',minmax(0,1fr))">' +
+          skins.map(skin => skin.image
+            ? '<img src="' + esc(skin.image) + '" alt="' + esc(skin.name) + '" loading="lazy">'
+            : '<span class="detail-art-fallback">' + esc(skin.name) + '</span>'
+          ).join("") + rankMarkup + '</div>'
+      : (mainHero && mainHero.image
+          ? '<div class="detail-art detail-art-main"><img src="' + esc(mainHero.image) + '" alt="' + esc(mainHero.name) + '" loading="lazy">' + rankMarkup + '</div>'
+          : '<div class="detail-art detail-art-main detail-art-no-image"><span>' + esc(mainHero ? mainHero.name : (listing.mainHero || listing.rank || "MLBB Account")) + '</span>' + rankMarkup + '</div>');
+    const currentUserId = Number(
+      (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) ||
+      (state.me && state.me.id) || 0
+    );
+    const isOwnListing = currentUserId > 0 && Number(listing.ownerId) === currentUserId;
+    const sellerName = listing.sellerUsername
+      ? "@" + String(listing.sellerUsername).replace(/^@/, "")
+      : (listing.seller || "Sotuvchi");
+    const purchaseAction = isOwnListing
+      ? '<div class="listing-owner-note">Bu siz joylagan e’lon. Xaridorlar siz bilan Telegram orqali bog‘lanadi.</div>'
+      : '<div class="seller-contact-note">Sotib olishni davom ettirish uchun sotuvchiga bevosita yozing. To‘lovni u bilan kelishasiz.</div>' +
+        '<button class="btn btn-primary" data-action="contact-seller" data-id="' + listing.id + '" style="flex:1">Sotib olish →</button>';
+    openSheet("Akkaunt haqida", detailArtwork +
       '<p class="eyebrow">QISQA MA’LUMOT · #' + listing.id + '</p><h2>' + esc(listing.title) + '</h2>' +
-      '<div class="detail-price">' + money(listing.price) + '</div><p class="subtext">Sotuvchi: ' + esc(listing.seller) + '</p>' +
+      '<div class="detail-price">' + money(listing.price) + '</div><p class="subtext">Sotuvchi: ' + esc(sellerName) + '</p>' +
       '<div class="detail-grid"><div class="detail-stat"><strong>' + esc(listing.winRate || 0) + '%</strong><small>Win Rate</small></div><div class="detail-stat"><strong>' + num(listing.heroCount) + '</strong><small>Hero</small></div><div class="detail-stat"><strong>' + num(listing.skinCount) + '</strong><small>Skin</small></div><div class="detail-stat"><strong>' + esc(listing.peakRank || "—") + '</strong><small>Peak rank</small></div></div>' +
       skinGallery +
-      '<p class="form-note">To‘liq tavsif, media va sotuvchining e’lon matni kanal postida.</p>' +
+      '<p class="form-note">To‘liq tavsif va qo‘shimcha media e’lon kanalida.</p>' +
       '<div class="button-row">' +
       (listing.channelUrl ? '<button class="btn btn-secondary" data-action="open-channel-post" data-url="' + esc(listing.channelUrl) + '" style="flex:1">To‘liq e’lon ↗</button>' : '<button class="btn btn-secondary" disabled style="flex:1">Kanal havolasi tayyor emas</button>') +
-      '<button class="btn btn-primary" data-action="buy-listing" data-id="' + listing.id + '" style="flex:1">Sotib olish →</button></div>');
+      purchaseAction + '</div>');
   }
 
-  async function startPurchase(id) {
-    if (!authData) { toast("Sotib olish uchun Mini App'ni Telegram ichida oching."); return; }
-    try {
-      const payment = await api("/miniapp/payment-info");
-      const cards = payment.cards || [];
-      if (!cards.length) {
-        toast("Sotuvchi to'lovi uchun karta rekvizitlari hali sozlanmagan.");
-        return;
-      }
-      const order = await api("/miniapp/buy-listing", { method:"POST", body:{ listingId:Number(id) } });
-      state.orderId = order.orderId;
-      openSheet("To‘lov ma’lumotlari", '<div class="promo-strip"><div class="promo-icon">✓</div><div><strong>Buyurtma #' + order.orderId + ' yaratildi</strong><span>To‘lovni amalga oshirib, keyin tasdiqlang.</span></div></div>' +
-        '<div class="detail-price">' + money(order.priceSom) + '</div><p class="form-note">To‘lov ID: <b>' + esc(order.paymentId) + '</b></p>' +
-        (cards.length ? cards.map(card => '<div class="order-card"><strong>' + esc(card.bank || "Bank karta") + '</strong><div class="order-meta"><span>' + esc(card.number) + '</span><span>' + esc(card.holder) + '</span></div></div>').join("") : emptyState("Karta ma’lumoti yo‘q","Admin karta rekvizitlarini qo‘shishi kerak.","▤")) +
-        '<p class="form-note">To‘lovni yuborgandan so‘ng quyidagi tugmani bosing. Buyurtma admin tekshiruvidan keyin yakunlanadi.</p>' +
-        '<button class="btn btn-primary btn-wide" data-action="mark-paid" data-id="' + order.orderId + '">To‘lov qildim</button>');
-    } catch (error) { toast(error.message || "Buyurtma yaratilmadi"); }
+  function contactSeller(id) {
+    const listing = state.listings.find(item => Number(item.id) === Number(id));
+    if (!listing) {
+      toast("E'lon ma'lumoti topilmadi. Qayta ochib ko‘ring.");
+      return;
+    }
+    const currentUserId = Number(
+      (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) ||
+      (state.me && state.me.id) || 0
+    );
+    if (currentUserId && Number(listing.ownerId) === currentUserId) {
+      toast("Bu sizning e’loningiz.");
+      return;
+    }
+    const username = String(listing.sellerUsername || "").trim().replace(/^@/, "");
+    if (username && /^[A-Za-z0-9_]{5,32}$/.test(username)) {
+      const url = "https://t.me/" + username;
+      if (tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(url);
+      else window.open(url, "_blank", "noopener");
+      return;
+    }
+    const sellerId = Number(listing.ownerId);
+    if (Number.isSafeInteger(sellerId) && sellerId > 0) {
+      const link = document.createElement("a");
+      link.href = "tg://user?id=" + sellerId;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      toast("Sotuvchining Telegram profili ochilmoqda.");
+      return;
+    }
+    toast("Sotuvchining Telegram manzili topilmadi. Kanal e’lonidan foydalaning.");
   }
 
   async function markPaid(id) {
@@ -1017,7 +1059,7 @@
     else if (action === "apply-filters") applyFilters();
     else if (action === "clear-filters") clearFilters();
     else if (action === "detail") openListingDetail(target.dataset.id);
-    else if (action === "buy-listing") startPurchase(target.dataset.id);
+    else if (action === "contact-seller") contactSeller(target.dataset.id);
     else if (action === "open-channel-post") {
       const url = target.dataset.url || "";
       if (url && tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(url);

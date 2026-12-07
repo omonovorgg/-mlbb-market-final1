@@ -101,3 +101,11 @@ jobs:
         run: |
           node --check app/static/miniapp/assets/app.js
           node --check app/static/miniapp/assets/skin-picker.js
+
+          grep -Fq '"sellerUsername": seller.username or ""' app/miniapp_catalog.py
+          grep -Fq 'l.user_id == buyer.id' app/miniapp_api.py
+          grep -Fq 'data-action="contact-seller"' app/static/miniapp/assets/app.js
+          grep -Fq 'tg://user?id=' app/static/miniapp/assets/app.js
+          grep -Fq 'const isOwnListing =' app/static/miniapp/assets/app.js
+          grep -Fq 'detail-art-skins' app/static/miniapp/assets/app.js
+          grep -Fq '.detail-art-main>img' app/static/miniapp/assets/styles.css
