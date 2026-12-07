@@ -668,26 +668,6 @@
     } catch (_) {}
   }
 
-  function openPackageSheet() {
-    api("/miniapp/packages").then(data => {
-      const items = data.items || [];
-      openSheet("Diamond paketlari", items.length ? items.map(item =>
-        '<article class="order-card"><div class="order-top"><strong>' + num(item.diamonds + item.bonus) + ' Diamond</strong><span class="status-pill">' + money(item.price) + '</span></div>' +
-        '<div class="order-meta"><span>' + (item.bonus ? "+" + item.bonus + " bonus" : "Bonus yo‘q") + '</span><button class="btn btn-secondary" data-action="buy-package" data-id="' + item.id + '">Sotib olish</button></div></article>'
-      ).join("") : emptyState("Paketlar yo‘q","Admin paketlarni sozlashi kerak.","✧"));
-    }).catch(error => toast(error.message));
-  }
-
-  async function buyPackage(id) {
-    try {
-      await api("/miniapp/purchase-diamonds", { method:"POST", body:{ packageId:Number(id) } });
-      toast("Diamond hisobingizga qo‘shildi.");
-      state.me = (await api("/miniapp/me")).user;
-      updateTopbar(); closeSheet(); render();
-    } catch (error) { toast(error.message || "Xarid amalga oshmadi"); }
-  }
-
-
   function handleAction(action, target) {
     if (action === "close-sheet") closeSheet();
     else if (action === "filters") openFilters();
