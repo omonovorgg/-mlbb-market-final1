@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#080d18">
+  <meta name="color-scheme" content="dark">
+  <title>MLBB Market — Hero va skin tanlash</title>
+  <link rel="stylesheet" href="/miniapp/assets/skin-picker.css?v=20261207-visual-picker-v1">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="glow glow-one"></div><div class="glow glow-two"></div>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">M</span><span><strong>MLBB MARKET</strong><small>ACCOUNT BUILDER</small></span></div>
+    <span class="step-label" id="step-label">01 / 02</span>
+  </header>
+  <main class="page">
+    <section class="intro"><p class="eyebrow">AKKAUNT KOLLEKSIYASI</p><h1 id="page-title">Asosiy qahramonni tanlang</h1><p id="page-subtitle">Qahramonni qidiring va rasmini ko‘rib belgilang.</p></section>
+    <section id="hero-mode">
+      <label class="search-box"><span>⌕</span><input id="hero-search" type="search" autocomplete="off" placeholder="Hero nomini yozing — masalan, Gusion"><button id="clear-search" type="button" aria-label="Qidiruvni tozalash">×</button></label>
+      <div class="section-heading"><strong>Qahramonlar</strong><span id="hero-count">0 ta</span></div>
+      <div id="hero-grid" class="hero-grid"></div><div id="hero-empty" class="empty-state" hidden>Bu nomdagi qahramon topilmadi.</div>
+    </section>
+    <section id="skin-mode" hidden>
+      <label class="search-box"><span>⌕</span><input id="skin-hero-search" type="search" autocomplete="off" placeholder="Boshqa hero qo‘shish — masalan, Aamon"><button id="clear-skin-search" type="button" aria-label="Qidiruvni tozalash">×</button></label>
+      <div id="hero-results" class="hero-results" hidden></div><div id="hero-tabs" class="hero-tabs"></div>
+      <div class="section-heading skin-heading"><div><strong id="active-hero-name">Skinlar</strong><small>Rasmini ko‘rib tanlang</small></div><span id="skin-count">0 ta</span></div>
+      <div id="skin-grid" class="skin-grid"></div><div id="skin-empty" class="empty-state" hidden>Bu qahramon uchun skin rasmi topilmadi.</div>
+    </section>
+  </main>
+  <footer class="bottom-bar">
+    <div class="selection-summary"><strong id="selection-count">Hero tanlanmagan</strong><small id="selection-note">Bitta asosiy qahramonni belgilang</small></div>
+    <button id="confirm-button" type="button" disabled>Hero tanlash <span>→</span></button>
+    <button id="skip-button" class="skip-button" type="button" hidden>O‘tkazib yuborish</button>
+  </footer>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/miniapp/assets/skin-picker.js?v=20261207-visual-picker-v1" defer></script>
+</body>
+</html>

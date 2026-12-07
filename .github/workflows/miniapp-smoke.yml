@@ -54,6 +54,12 @@ jobs:
           test -s app/static/miniapp/index.html
           test -s app/static/miniapp/assets/styles.css
           test -s app/static/miniapp/assets/app.js
+          test -s app/static/miniapp/skin-picker.html
+          test -s app/static/miniapp/assets/skin-picker.css
+          test -s app/static/miniapp/assets/skin-picker.js
+          grep -q '"/miniapp/skin-picker"' app/__main__.py
+          grep -q 'select_important_skins' app/handlers/listing_create.py
+          grep -q 'select_main_hero' app/handlers/listing_create.py
           grep -q "requestFullscreen" app/static/miniapp/assets/app.js
           grep -q "listing_" app/handlers/start.py
           grep -q "MINI APP'DA KO'RISH" app/services/channel_service.py
@@ -78,4 +84,6 @@ jobs:
           grep -Fq 'art-stage.image-error' app/static/miniapp/assets/styles.css
           grep -Fq -- '--tg-content-safe-area-inset-top' app/static/miniapp/assets/styles.css
       - name: Check Mini App JavaScript syntax
-        run: node --check app/static/miniapp/assets/app.js
+        run: |
+          node --check app/static/miniapp/assets/app.js
+          node --check app/static/miniapp/assets/skin-picker.js

@@ -1,7 +1,8 @@
 from aiogram import Router, F
 from aiogram.filters import StateFilter
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import (Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove, WebAppInfo)
 from aiogram.fsm.context import FSMContext
+from urllib.parse import urlencode
 import json
 from sqlalchemy import text
 from app.states.states import ListingCreate
@@ -40,6 +41,7 @@ def _empty_draft() -> dict:
         "skin_count": None,
         "win_rate": None,
         "main_hero": None,
+        "main_hero_key": None,
         "collection_value": None,
         "important_skins": [],
         "account_links": [],
@@ -49,6 +51,32 @@ def _empty_draft() -> dict:
     }
 
 
+
+def _skin_picker_webapp_keyboard(mode: str, hero_key: str = "", selected_keys: list[str] | None = None):
+    """Launch the visual catalog; Telegram sendData returns the selected keys."""
+    base_url = config.webapp_url.rstrip("/")
+    picker_url = base_url + "/skin-picker" if base_url.endswith("/miniapp") else base_url + "/miniapp/skin-picker"
+    params = {"mode": mode}
+    if hero_key:
+        params["mainHero"] = hero_key
+    if selected_keys:
+        params["selected"] = ",".join(str(key) for key in selected_keys[:30])
+    url = picker_url + "?" + urlencode(params)
+    rows = [[KeyboardButton(text="🎮 Katalogni ochish", web_app=WebAppInfo(url=url))]]
+    if mode == "skins":
+        rows.append([KeyboardButton(text="⏭ O'tkazib yuborish"), KeyboardButton(text="❌ Bekor qilish")])
+    else:
+        rows.append([KeyboardButton(text="❌ Bekor qilish")])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, one_time_keyboard=True, input_field_placeholder="Katalogdan tanlang")
+
+
+async def _hero_key_by_name(name: str | None) -> str:
+    value = str(name or "").strip()
+    if not value:
+        return ""
+    async with async_session() as session:
+        row = (await session.execute(text("SELECT key FROM mlbb_heroes WHERE active=TRUE AND lower(name)=lower(:name) LIMIT 1"), {"name": value})).first()
+    return str(row[0]) if row else ""
 
 async def _skin_hero_keyboard(page: int = 0):
     page = max(0, int(page))
@@ -227,6 +255,52 @@ async def handle_miniapp_handoff(msg: Message, state: FSMContext):
         await msg.answer("Mini App so'rovi noto'g'ri.")
         return
     action = payload.get("action")
+    if action == "select_main_hero":
+        data = await state.get_data()
+        draft = data.get("draft")
+        hero_key = str(payload.get("heroKey") or "").strip()
+        if not isinstance(draft, dict) or not hero_key:
+            await msg.answer("Tanlov oynasi eskirgan. E'lon yaratishni qaytadan oching.", reply_markup=ReplyKeyboardRemove())
+            return
+        async with async_session() as session:
+            hero = (await session.execute(
+                text("SELECT key, name FROM mlbb_heroes WHERE key=:key AND active=TRUE"),
+                {"key": hero_key},
+            )).first()
+        if not hero:
+            await msg.answer("Bu qahramon katalogda topilmadi. Qayta tanlang.", reply_markup=ReplyKeyboardRemove())
+            return
+        draft["main_hero"] = hero[1]
+        draft["main_hero_key"] = hero[0]
+        await state.update_data(draft=draft)
+        await msg.answer("✅ Asosiy qahramon tanlandi.", reply_markup=ReplyKeyboardRemove())
+        if await _preview_edit_done(state):
+            await msg.answer(format_listing_preview(draft), reply_markup=preview_kb())
+        else:
+            await state.set_state(ListingCreate.collection_value)
+            await msg.answer("8️⃣ <b>Kolleksiya qiymati</b>ni kiriting (masalan: 52000):", reply_markup=cancel_kb())
+        return
+    if action == "select_important_skins":
+        data = await state.get_data()
+        draft = data.get("draft")
+        raw_keys = payload.get("skinKeys", [])
+        if not isinstance(draft, dict) or not isinstance(raw_keys, list):
+            await msg.answer("Tanlov oynasi eskirgan yoki ma'lumot noto'g'ri. Qayta oching.", reply_markup=ReplyKeyboardRemove())
+            return
+        skin_keys = list(dict.fromkeys(str(key).strip() for key in raw_keys if isinstance(key, str) and key.strip()))
+        if len(skin_keys) > 30:
+            await msg.answer("Bir e'londa ko'pi bilan 30 ta muhim skin tanlash mumkin.", reply_markup=ReplyKeyboardRemove())
+            return
+        skin_names = await _skin_names(skin_keys)
+        if len(skin_names) != len(skin_keys):
+            await msg.answer("Tanlangan skinlardan biri katalogda topilmadi. Katalogni qayta ochib tanlang.", reply_markup=ReplyKeyboardRemove())
+            return
+        draft["important_skins"] = skin_keys
+        draft["important_skins_names"] = skin_names
+        await state.update_data(draft=draft)
+        await msg.answer("✅ Skinlar tanlovi saqlandi.", reply_markup=ReplyKeyboardRemove())
+        await _finish_skin_selection(msg, state)
+        return
     if action == "create_listing":
         await start_create(msg, state)
     elif action == "my_listings":
@@ -344,7 +418,23 @@ async def set_win_rate(msg: Message, state: FSMContext):
         await msg.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
         return
     await state.set_state(ListingCreate.main_hero)
-    await msg.answer("7️⃣ <b>Main Hero</b>ni kiriting (masalan: Fanny):", reply_markup=cancel_kb())
+    await msg.answer(
+        "7️⃣ <b>Asosiy qahramonni tanlang</b>\n\n"
+        "Qahramon nomini qidiring va rasmini ko'rib belgilang. Istasangiz nomini matn qilib ham yuborishingiz mumkin.",
+        reply_markup=_skin_picker_webapp_keyboard("main_hero"),
+    )
+
+@router.message(StateFilter(ListingCreate.main_hero, ListingCreate.skin_hero), F.text == "❌ Bekor qilish")
+async def cancel_visual_catalog(msg: Message, state: FSMContext):
+    await state.clear()
+    await msg.answer("E'lon yaratish bekor qilindi.", reply_markup=ReplyKeyboardRemove())
+
+
+@router.message(StateFilter(ListingCreate.skin_hero), F.text == "⏭ O'tkazib yuborish")
+async def skip_visual_skins(msg: Message, state: FSMContext):
+    await msg.answer("Muhim skinlar o'tkazib yuborildi.", reply_markup=ReplyKeyboardRemove())
+    await _finish_skin_selection(msg, state)
+
 
 @router.message(StateFilter(ListingCreate.main_hero), F.text)
 async def set_main_hero(msg: Message, state: FSMContext):
@@ -354,6 +444,7 @@ async def set_main_hero(msg: Message, state: FSMContext):
         return
     data = await state.get_data()
     data["draft"]["main_hero"] = value
+    data["draft"]["main_hero_key"] = await _hero_key_by_name(value)
     await state.update_data(draft=data["draft"])
     if await _preview_edit_done(state):
         await msg.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
@@ -374,24 +465,18 @@ async def set_collection_value(msg: Message, state: FSMContext):
         await msg.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
         return
     await state.set_state(ListingCreate.skin_hero)
-    await state.update_data(skin_hero_page=0)
-    skin_markup = await _skin_hero_keyboard(0)
-    if not skin_markup:
-        skin_markup = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="⏭ Muhim skinlarni o'tkazib yuborish", callback_data="skin_skip")]
-        ])
-        skin_note = (
-            "9️⃣ <b>Muhim skinlar</b>\n"
-            "Skin katalogi hozircha admin tomonidan to'ldirilmagan. "
-            "Hozir o'tkazib yuborishingiz mumkin; katalog tayyor bo'lgach hero va skinlarni tanlaysiz."
-        )
-    else:
-        skin_note = (
-            "9️⃣ <b>Muhim skinlar</b>\n"
-            "Hero tanlang va akkauntda mavjud skinlarni belgilang. "
-            "Bir nechta hero bo'yicha tanlashingiz yoki o'tkazib yuborishingiz mumkin."
-        )
-    await msg.answer(skin_note, reply_markup=skin_markup)
+    hero_key = data["draft"].get("main_hero_key") or await _hero_key_by_name(data["draft"].get("main_hero"))
+    await state.update_data(main_hero_key=hero_key)
+    await msg.answer(
+        "9️⃣ <b>Muhim skinlarni rasmdan tanlang</b>\n\n"
+        "Asosiy qahramoningiz oldindan tanlangan bo'ladi. Skinni nomidan emas, rasmini ko'rib belgilang. "
+        "Boshqa qahramonlarni ham shu oynada qo'shishingiz mumkin.",
+        reply_markup=_skin_picker_webapp_keyboard(
+            "skins",
+            hero_key=hero_key,
+            selected_keys=data["draft"].get("important_skins", []),
+        ),
+    )
 
 
 @router.callback_query(F.data.startswith("link_toggle:"), StateFilter(ListingCreate.account_links))
@@ -553,18 +638,19 @@ async def edit_field(cb: CallbackQuery, state: FSMContext):
         await safe_edit(cb, "🎯 Yangi Win Rate:", reply_markup=cancel_kb())
     elif field == "main_hero":
         await state.set_state(ListingCreate.main_hero)
-        await safe_edit(cb, "🦸 Yangi Main Hero:", reply_markup=cancel_kb())
+        await safe_edit(cb, "🦸 Asosiy qahramonni katalogdan tanlang:", reply_markup=cancel_kb())
+        await cb.message.answer("👇 Hero rasmlaridan tanlang yoki nomini yozing:", reply_markup=_skin_picker_webapp_keyboard("main_hero"))
     elif field == "collection_value":
         await state.set_state(ListingCreate.collection_value)
         await safe_edit(cb, "💎 Yangi kolleksiya qiymati:", reply_markup=cancel_kb())
     elif field == "important_skins":
         await state.set_state(ListingCreate.skin_hero)
-        markup = await _skin_hero_keyboard()
-        if markup:
-            await safe_edit(cb, "🌟 Muhim skinlarni yangilang:", reply_markup=markup)
-        else:
-            await safe_edit(cb, "Skin katalogi hali to'ldirilmagan.", reply_markup=preview_kb())
-            await state.set_state(ListingCreate.preview)
+        hero_key = draft.get("main_hero_key") or await _hero_key_by_name(draft.get("main_hero"))
+        await safe_edit(cb, "🌟 Skinlarni rasmlaridan ko'rib yangilang:", reply_markup=cancel_kb())
+        await cb.message.answer(
+            "👇 Skin katalogini oching. Oldingi tanlovlaringiz belgilangan holda chiqadi:",
+            reply_markup=_skin_picker_webapp_keyboard("skins", hero_key=hero_key, selected_keys=draft.get("important_skins", [])),
+        )
     elif field == "hero_count":
         await state.set_state(ListingCreate.hero_count)
         await safe_edit(cb, "🦸 Hero sonini kiriting:", reply_markup=cancel_kb())

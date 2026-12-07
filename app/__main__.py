@@ -47,8 +47,16 @@ async def health_server(port: int, dp: Dispatcher, bot: Bot):
         response.headers["Expires"] = "0"
         return response
 
+    async def skin_picker_index(request):
+        response = web.FileResponse(static_dir / "skin-picker.html")
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
+
     app.router.add_get("/miniapp", miniapp_index)
     app.router.add_get("/miniapp/", miniapp_index)
+    app.router.add_get("/miniapp/skin-picker", skin_picker_index)
     app.router.add_static("/miniapp/assets/", path=str(static_dir / "assets"), name="miniapp_assets")
     register_miniapp_routes(app)
 
