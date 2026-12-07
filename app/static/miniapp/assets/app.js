@@ -116,6 +116,20 @@
     if (image) return '<img class="' + (className || "") + '" src="' + esc(image) + '" alt="' + esc(name) + '" loading="lazy">';
     return '<div class="' + (className || "skin-art") + '">' + esc((name || "?").slice(0, 1).toUpperCase()) + '</div>';
   }
+  function artworkStage(image, name, kind) {
+    const label = esc(name || "MLBB artwork");
+    const frameClass = "art-stage " + (kind === "hero" ? "hero-art-stage" : "skin-art-stage");
+    if (!image) {
+      return '<div class="' + frameClass + ' art-stage-missing"><div class="art-stage-monogram">' +
+        esc((name || "?").slice(0, 1).toUpperCase()) +
+        '</div><span>Rasm hozircha yo‘q</span></div>';
+    }
+    const src = esc(image);
+    return '<div class="' + frameClass + '">' +
+      '<img class="art-stage-backdrop" src="' + src + '" alt="" aria-hidden="true" loading="lazy">' +
+      '<img class="art-stage-image" src="' + src + '" alt="' + label + '" loading="lazy">' +
+      '</div>';
+  }
   function rarityClass(rarity) {
     return "rarity-" + String(rarity || "basic").toLowerCase().replace(/[^a-z]/g, "");
   }
@@ -190,18 +204,26 @@
     if (!heroes.length) return emptyState("Hero katalogi tayyorlanmoqda", "Admin paneldan tasdiqlangan MLBB hero rasmlari va nomlarini qo‘shish mumkin.", "♢");
     return '<div class="hero-grid">' + heroes.map(hero =>
       '<button class="hero-tile" data-action="choose-hero" data-key="' + esc(hero.key) + '">' +
-      (hero.image ? '<img src="' + esc(hero.image) + '" alt="' + esc(hero.name) + '" loading="lazy">' : '<div class="hero-placeholder">' + esc(hero.name.slice(0, 1)) + '</div>') +
+      artworkStage(hero.image, hero.name, "hero") +
       '<strong>' + esc(hero.name) + '</strong></button>'
     ).join("") + '</div>';
   }
 
   function skinTiles() {
-    const skins = state.catalog.skins.slice(0, 10);
-    if (!skins.length) return emptyState("Skin rasmlari kiritilmagan", "Hozircha skin katalogi bo‘sh. Admin rasm va rarity ma'lumotlarini qo‘shishi mumkin.", "✧");
+    const seenHeroes = new Set();
+    const skins = [];
+    for (const skin of state.catalog.skins) {
+      if (seenHeroes.has(skin.heroKey)) continue;
+      seenHeroes.add(skin.heroKey);
+      skins.push(skin);
+      if (skins.length >= 10) break;
+    }
+    if (!skins.length) return emptyState("Skin katalogi bo‘sh", "Admin katalogdagi skinlarga artwork qo‘shishi mumkin.", "✧");
     return '<div class="skin-row">' + skins.map(skin =>
-      '<button class="skin-chip" data-action="choose-skin" data-key="' + esc(skin.key) + '">' +
-      imageOrFallback(skin.image, skin.name, skin.image ? "" : "skin-art") +
-      '<strong>' + esc(skin.name) + '</strong><small><span class="rarity ' + rarityClass(skin.rarity) + '">' + esc(rarityLabel(skin.rarity)) + '</span></small></button>'
+      '<button class="skin-chip ' + rarityClass(skin.rarity) + '-card" data-action="choose-skin" data-key="' + esc(skin.key) + '">' +
+      artworkStage(skin.image, skin.name, "skin") +
+      '<strong>' + esc(skin.name) + '</strong>' +
+      '<small class="skin-meta"><span class="rarity ' + rarityClass(skin.rarity) + '">' + esc(rarityLabel(skin.rarity)) + '</span><span class="skin-hero-name">' + esc(heroByKey(skin.heroKey)?.name || "") + '</span></small></button>'
     ).join("") + '</div>';
   }
 
@@ -302,8 +324,63 @@
       menuRow("▤","Buyurtmalarim","Sotib olishlar va to‘lov holati","orders") +
       menuRow("▣","Mening e’lonlarim","E’lonlarni bot orqali boshqarish","my-listings") +
       menuRow("＋","Balansni to‘ldirish","So‘m balansini to‘ldirish","deposit") +
+      menuRow("🎮", user.mlbbGameId ? "MLBB ID ulangan" : "MLBB ID’ni saqlash", user.mlbbGameId ? ("ID " + user.mlbbGameId + " · Server " + user.mlbbZoneId + " · tasdiqlanmagan") : "Game ID va Server ID ma’lumotlarini saqlash", "mlbb-account") +
       (isAdmin ? menuRow("⚙","Admin panel","Hero, skin va buyurtmalarni boshqarish","admin") : "") +
       '</div><p class="form-note" style="margin-top:14px">User ID: ' + esc(user.id) + '</p>';
+  }
+
+  function openMlbbAccountSheet() {
+    const user = state.me || {};
+    const gameId = user.mlbbGameId || "";
+    const zoneId = user.mlbbZoneId || "";
+    openSheet("MLBB akkaunt ID", 
+      '<p class="form-note">Game ID va Server ID faqat profilingizga saqlanadi. Bu ulanish egalikni tasdiqlamaydi va inventar yoki skinlarni avtomatik o‘qimaydi.</p>' +
+      '<div class="form-field"><label>Game ID</label><input id="mlbb-game-id" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="Masalan: 123456789" value="' + esc(gameId) + '"></div>' +
+      '<div class="form-field"><label>Server ID (qavs ichidagi raqam)</label><input id="mlbb-zone-id" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="Masalan: 1234" value="' + esc(zoneId) + '"></div>' +
+      '<div class="admin-card"><strong>Maxfiylik</strong><p class="form-note">Parol, email paroli yoki SMS/pochta OTP kodini kiritmang. Bu forma bunday ma’lumotlarni so‘ramaydi.</p></div>' +
+      '<div class="button-row"><button class="btn btn-primary" data-action="save-mlbb-account" style="flex:1">ID’ni saqlash</button>' +
+      (gameId ? '<button class="btn btn-quiet" data-action="unlink-mlbb-account">O‘chirish</button>' : '') +
+      '</div>');
+  }
+
+  async function saveMlbbAccount() {
+    const gameId = ($("#mlbb-game-id")?.value || "").trim();
+    const zoneId = ($("#mlbb-zone-id")?.value || "").trim();
+    if (!/^\d{3,24}$/.test(gameId)) {
+      toast("Game ID 3–24 ta raqam bo‘lishi kerak.");
+      return;
+    }
+    if (!/^\d{1,16}$/.test(zoneId)) {
+      toast("Server ID faqat raqamlardan iborat bo‘lishi kerak.");
+      return;
+    }
+    try {
+      const result = await api("/miniapp/mlbb-account", { method:"POST", body:{ gameId:gameId, zoneId:zoneId } });
+      if (!state.me) state.me = {};
+      state.me.mlbbGameId = result.account.gameId;
+      state.me.mlbbZoneId = result.account.zoneId;
+      closeSheet();
+      render();
+      toast("MLBB ID profilingizga saqlandi. Inventar avtomatik tekshirilmagan.");
+    } catch (error) {
+      toast(error.message || "MLBB ID saqlanmadi.");
+    }
+  }
+
+  async function unlinkMlbbAccount() {
+    if (!confirm("Saqlangan Game ID va Server ID o‘chirilsinmi?")) return;
+    try {
+      await api("/miniapp/mlbb-account", { method:"DELETE" });
+      if (state.me) {
+        state.me.mlbbGameId = "";
+        state.me.mlbbZoneId = "";
+      }
+      closeSheet();
+      render();
+      toast("MLBB ID ma’lumotlari o‘chirildi.");
+    } catch (error) {
+      toast(error.message || "ID o‘chirilmadi.");
+    }
   }
 
   function menuRow(icon, title, subtitle, action) {
@@ -378,7 +455,7 @@
     openSheet(hero.name + " skinlari", '<p class="form-note">Qidirayotgan akkauntda bo‘lishi shart bo‘lgan skinlarni belgilang.</p>' +
       '<div class="detail-skins">' + skins.map(skin =>
         '<button class="detail-skin" data-action="toggle-search-skin" data-key="' + esc(skin.key) + '" style="outline:' + (selected.has(skin.key) ? "2px solid var(--cyan)" : "none") + '">' +
-        imageOrFallback(skin.image, skin.name, skin.image ? "" : "skin-art") +
+        artworkStage(skin.image, skin.name, "skin") +
         '<strong>' + (selected.has(skin.key) ? "✓ " : "") + esc(skin.name) + '</strong><span class="rarity ' + rarityClass(skin.rarity) + '" style="margin:0 6px 6px">' + esc(rarityLabel(skin.rarity)) + '</span></button>'
       ).join("") + '</div>' +
       (skins.length ? "" : emptyState("Skin topilmadi","Admin ushbu hero uchun skin katalogini to‘ldirishi kerak.","✧")) +
@@ -859,6 +936,9 @@
     else if (action === "my-listings") continueBotAction("my_listings");
     else if (action === "deposit") continueBotAction("balance");
     else if (action === "cancel-order") cancelOrder(target.dataset.id);
+    else if (action === "mlbb-account") openMlbbAccountSheet();
+    else if (action === "save-mlbb-account") saveMlbbAccount();
+    else if (action === "unlink-mlbb-account") unlinkMlbbAccount();
     else if (action === "sell-info" || action === "sell-skins" || action === "sell-publish") continueBotAction("create_listing");
   }
 
