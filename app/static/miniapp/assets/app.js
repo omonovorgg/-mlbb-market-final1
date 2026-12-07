@@ -489,7 +489,7 @@
     else if (state.tab === "admin") view.innerHTML = renderAdmin();
     else view.innerHTML = renderHome();
     const activeNavTab = state.tab === "admin" ? "profile" : state.tab;
-    $(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === activeNavTab));
+    $$(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === activeNavTab));
   }
 
   function setTab(tab) {
