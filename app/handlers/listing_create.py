@@ -299,7 +299,7 @@ async def handle_miniapp_handoff(msg: Message, state: FSMContext):
             return
         skin_keys = list(dict.fromkeys(str(key).strip() for key in raw_keys if isinstance(key, str) and key.strip()))
         if len(skin_keys) > MAX_IMPORTANT_SKINS:
-            await msg.answer("Bir e'londa ko'pi bilan 30 ta muhim skin tanlash mumkin.", reply_markup=ReplyKeyboardRemove())
+            await msg.answer(f"Bir e'londa ko'pi bilan {MAX_IMPORTANT_SKINS} ta muhim skin tanlash mumkin.", reply_markup=ReplyKeyboardRemove())
             return
         skin_names = await _skin_names(skin_keys)
         if len(skin_names) != len(skin_keys):
