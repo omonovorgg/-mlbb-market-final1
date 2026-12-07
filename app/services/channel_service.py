@@ -20,8 +20,11 @@ class ChannelService:
     def __init__(self):
         self._bot: Optional[Bot] = None
         self._channel_id: int = config.channel_id
+        self._channel_id_verified = False
 
     def set_bot(self, bot: Bot):
+        if self._bot is not bot:
+            self._channel_id_verified = False
         self._bot = bot
 
     @property
@@ -29,6 +32,9 @@ class ChannelService:
         return self._channel_id
 
     async def update_channel_id(self, cid: int):
+        cid = int(cid or 0)
+        if cid != self._channel_id:
+            self._channel_id_verified = False
         self._channel_id = cid
 
     async def _important_skin_names(self, session, value) -> list[str]:
@@ -53,6 +59,8 @@ class ChannelService:
     async def _resolve_channel_target(self):
         if not self._bot:
             return None
+        if self._channel_id and self._channel_id_verified:
+            return self._channel_id
         if self._channel_id:
             try:
                 chat = await self._bot.get_chat(self._channel_id)
@@ -60,6 +68,7 @@ class ChannelService:
                 # username for sending, but edits and stored post references
                 # must use the exact chat ID.
                 self._channel_id = int(chat.id)
+                self._channel_id_verified = True
                 return self._channel_id
             except Exception:
                 logger.warning("CHANNEL_ID %s is not reachable; trying CHANNEL_USERNAME=%s",
@@ -70,9 +79,11 @@ class ChannelService:
                 try:
                     chat = await self._bot.get_chat(username)
                     self._channel_id = int(chat.id)
+                    self._channel_id_verified = True
                     return self._channel_id
                 except Exception:
                     logger.exception("CHANNEL_USERNAME is not reachable")
+        self._channel_id_verified = False
         return None
 
     async def publish_listing(self, listing_id: int) -> Optional[int]:
@@ -83,54 +94,126 @@ class ChannelService:
         if target is None:
             logger.error("Channel is not reachable. Check CHANNEL_ID, CHANNEL_USERNAME and bot channel permissions.")
             return None
-        async with async_session() as session:
-            l = await ListingRepo.get(session, listing_id)
-            if not l:
-                return None
-            owner = await UserRepo.get_by_id(session, l.user_id)
-            media = list(await MediaRepo.get_for_listing(session, listing_id))
-            skin_names = await self._important_skin_names(session, getattr(l, "important_skins", "[]"))
-            text = format_listing_channel_text(l, owner, skin_names=skin_names)
-            kb = self._seller_kb(owner, l.deal_type, listing_id)
+
+        try:
+            async with async_session() as session:
+                listing = await ListingRepo.get(session, listing_id)
+                if not listing:
+                    logger.error("Listing #%s not found before channel publish", listing_id)
+                    return None
+                owner = await UserRepo.get_by_id(session, listing.user_id)
+                media = list(await MediaRepo.get_for_listing(session, listing_id))
+                skin_names = await self._important_skin_names(
+                    session, getattr(listing, "important_skins", "[]")
+                )
+                message_text = format_listing_channel_text(
+                    listing, owner, skin_names=skin_names
+                )
+                keyboard = self._seller_kb(owner, listing.deal_type, listing_id)
+        except Exception:
+            logger.exception("Could not prepare channel post for listing #%s", listing_id)
+            return None
+
+        # Telegram media captions are limited to 1024 characters.
+        # Long details are sent as a reply so they do not make media publication fail.
+        short_caption = f"🎮 <b>MLBB AKKAUNT</b> · #{listing_id}"
+        full_text_fits_caption = len(message_text) <= 1000
 
         try:
             if not media:
-                msg = await self._bot.send_message(target, text, reply_markup=kb)
-                return msg.message_id
+                sent = await self._bot.send_message(
+                    target, message_text, reply_markup=keyboard
+                )
+                return sent.message_id
 
             if len(media) == 1:
                 item = media[0]
+                caption = message_text if full_text_fits_caption else short_caption
                 if item.type == "video":
-                    msg = await self._bot.send_video(target, item.telegram_file_id,
-                                                     caption=text, reply_markup=kb)
+                    media_message = await self._bot.send_video(
+                        target, item.telegram_file_id, caption=caption,
+                        reply_markup=keyboard,
+                    )
                 else:
-                    msg = await self._bot.send_photo(target, item.telegram_file_id,
-                                                     caption=text, reply_markup=kb)
-                return msg.message_id
+                    media_message = await self._bot.send_photo(
+                        target, item.telegram_file_id, caption=caption,
+                        reply_markup=keyboard,
+                    )
+                if full_text_fits_caption:
+                    return media_message.message_id
+                try:
+                    details_message = await self._bot.send_message(
+                        target,
+                        message_text,
+                        reply_parameters=ReplyParameters(message_id=media_message.message_id),
+                        reply_markup=keyboard,
+                    )
+                    return details_message.message_id
+                except Exception:
+                    logger.exception(
+                        "Full listing details could not be posted after media for #%s",
+                        listing_id,
+                    )
+                    return media_message.message_id
 
             if 2 <= len(media) <= 10:
                 album = []
                 for index, item in enumerate(media):
-                    caption = text if index == 0 else None
+                    caption = (
+                        (message_text if full_text_fits_caption else short_caption)
+                        if index == 0 else None
+                    )
                     if item.type == "video":
                         album.append(InputMediaVideo(media=item.telegram_file_id, caption=caption))
                     else:
                         album.append(InputMediaPhoto(media=item.telegram_file_id, caption=caption))
-                sent = await self._bot.send_media_group(target, album)
-                # Attach the inline keyboard to the first album item after
-                # sending the album. This keeps the listing as one album/post.
-                if kb:
-                    await self._bot.edit_message_reply_markup(
-                        chat_id=target,
-                        message_id=sent[0].message_id,
-                        reply_markup=kb,
-                    )
-                return sent[0].message_id
+
+                sent_album = await self._bot.send_media_group(target, album)
+                first_message_id = sent_album[0].message_id
+
+                if not full_text_fits_caption:
+                    try:
+                        details_message = await self._bot.send_message(
+                            target,
+                            message_text,
+                            reply_parameters=ReplyParameters(message_id=first_message_id),
+                            reply_markup=keyboard,
+                        )
+                        return details_message.message_id
+                    except Exception:
+                        logger.exception(
+                            "Full listing details could not be posted after album for #%s",
+                            listing_id,
+                        )
+
+                if keyboard:
+                    try:
+                        await self._bot.edit_message_reply_markup(
+                            chat_id=target,
+                            message_id=first_message_id,
+                            reply_markup=keyboard,
+                        )
+                    except Exception:
+                        # The album is already public; don't refund just because
+                        # the keyboard update failed.
+                        logger.exception("Could not attach keyboard to album for #%s", listing_id)
+                        try:
+                            details_message = await self._bot.send_message(
+                                target,
+                                f"📱 <b>E'lon #{listing_id}</b>",
+                                reply_parameters=ReplyParameters(message_id=first_message_id),
+                                reply_markup=keyboard,
+                            )
+                            return details_message.message_id
+                        except Exception:
+                            logger.exception("Could not add album fallback button for #%s", listing_id)
+                return first_message_id
 
             logger.warning("Telegram albums support 2-10 items; got %s", len(media))
             return None
         except Exception:
-            logger.exception("channel publish error")
+            logger.exception("channel publish error for listing #%s", listing_id)
+            self._channel_id_verified = False
             return None
 
     async def edit_listing(self, listing_id: int, sold: bool = False) -> bool:
@@ -317,6 +400,17 @@ class ChannelService:
             return True
         except Exception:
             logger.exception("send_fast_price_ad failed")
+            return False
+
+    async def delete_published_message(self, message_id: int) -> bool:
+        """Delete an orphan message after a failed ChannelPost database write."""
+        if not self._bot or not self._channel_id or not message_id:
+            return False
+        try:
+            await self._bot.delete_message(chat_id=self._channel_id, message_id=message_id)
+            return True
+        except Exception:
+            logger.exception("Could not delete orphan channel message %s", message_id)
             return False
 
     async def delete_listing_post(self, listing_id: int) -> bool:

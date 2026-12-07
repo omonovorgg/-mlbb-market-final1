@@ -1,3 +1,4 @@
+import asyncio
 from typing import Optional, List
 from datetime import datetime, timedelta
 from app.database.db import async_session
@@ -14,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 
 class ListingService:
+    def __init__(self):
+        self._publish_locks: dict[int, asyncio.Lock] = {}
+
     async def create_draft(self, user_tg_id: int, **fields) -> Listing:
         async with async_session() as session:
             u = await UserRepo.get_by_tg(session, user_tg_id)
@@ -84,83 +88,112 @@ class ListingService:
         return True, "OK"
 
     async def activate_and_publish(self, listing_id: int, telegram_id: int) -> tuple[bool, str]:
-        """
-        Attempt to charge 2000, activate listing, publish to channel.
-        Returns (success, message).
-        """
+        # Serialize repeated publish taps and retries for this listing.
+        lock = self._publish_locks.setdefault(int(listing_id), asyncio.Lock())
+        async with lock:
+            return await self._activate_and_publish_locked(listing_id, telegram_id)
+
+    async def _activate_and_publish_locked(self, listing_id: int, telegram_id: int) -> tuple[bool, str]:
         price = await settings_service.get_int("listing_create_price", 2000)
         listing = await self.get(listing_id)
         if not listing:
             return False, "E'lon topilmadi"
-        if listing.status == "ACTIVE":
-            return True, "Allaqachon faol"
 
-        # Check balance
-        bal = await balance_service.get_balance(telegram_id)
-        if bal < price:
-            return False, f"INSUFFICIENT:{price}:{bal}"
+        owner = await user_service.get_by_tg(telegram_id)
+        if not owner or listing.user_id != owner.id:
+            return False, "Bu e'lon sizga tegishli emas"
 
-        # Charge
-        ok = await balance_service.atomic_debit(telegram_id, price)
-        if not ok:
-            return False, f"INSUFFICIENT:{price}:{bal}"
+        # ChannelPost is the source of truth: avoid duplicate channel posts and charges.
+        existing_post = await self.get_channel_post(listing_id)
+        if existing_post:
+            return True, "E'lon allaqachon kanalga joylangan"
 
-        # Update listing status
-        async with async_session() as session:
-            l = await ListingRepo.get(session, listing_id)
-            if not l:
-                # refund
-                await balance_service.atomic_credit(telegram_id, price)
-                return False, "E'lon topilmadi (refund qilindi)"
-            l.status = "ACTIVE"
-            # One listing is published to both surfaces; no separate VR tariff.
-            l.marketplace_enabled = True
-            await session.commit()
-            await session.refresh(l)
+        if listing.status not in {"DRAFT", "FAILED", "ACTIVE"}:
+            return False, "E'lon hozir joylash uchun tayyor emas"
 
-        # Transaction
-        u = await user_service.get_by_tg(telegram_id)
-        await transaction_service.create(
-            user_id=u.id, amount=-price, ttype="listing_create",
-            description=f"E'lon #{listing_id} joylash", related_listing_id=listing_id
-        )
+        # Older code could mark a listing ACTIVE after debit but fail before
+        # inserting ChannelPost. Retry that legacy state without charging again.
+        already_charged = listing.status == "ACTIVE"
+        charged_now = False
+        message_id = None
 
-        # Publish
+        if not already_charged:
+            balance = await balance_service.get_balance(telegram_id)
+            if balance < price:
+                return False, f"INSUFFICIENT:{price}:{balance}"
+            charged_now = await balance_service.atomic_debit(telegram_id, price)
+            if not charged_now:
+                return False, f"INSUFFICIENT:{price}:{balance}"
+
         try:
-            msg_id = await channel_service.publish_listing(listing_id)
-            if msg_id:
-                async with async_session() as session:
-                    await ChannelPostRepo.create(session, listing_id, channel_service.channel_id, msg_id)
-                    await session.commit()
-                return True, "OK"
-            else:
-                # Mark failed, refund
-                async with async_session() as session:
-                    l = await ListingRepo.get(session, listing_id)
-                    if l:
-                        l.status = "FAILED"
-                        await session.commit()
-                await balance_service.atomic_credit(telegram_id, price)
+            if charged_now:
                 await transaction_service.create(
-                    user_id=u.id, amount=price, ttype="refund",
-                    description=f"E'lon #{listing_id} kanalga chiqmadi - refund",
-                    related_listing_id=listing_id
+                    user_id=owner.id,
+                    amount=-price,
+                    ttype="listing_create",
+                    description=f"E'lon #{listing_id} joylash",
+                    related_listing_id=listing_id,
                 )
-                return False, "Kanalga yuborishda xatolik. Pul qaytarildi."
-        except Exception as e:
-            logger.exception("Publish error")
+
             async with async_session() as session:
-                l = await ListingRepo.get(session, listing_id)
-                if l:
-                    l.status = "FAILED"
-                    await session.commit()
-            await balance_service.atomic_credit(telegram_id, price)
-            await transaction_service.create(
-                user_id=u.id, amount=price, ttype="refund",
-                description=f"E'lon #{listing_id} publish xatoligi - refund",
-                related_listing_id=listing_id
-            )
-            return False, "Server xatoligi. Pul qaytarildi."
+                current = await ListingRepo.get(session, listing_id)
+                if not current:
+                    raise RuntimeError("E'lon DB'dan topilmadi")
+                current.status = "ACTIVE"
+                current.marketplace_enabled = True
+                await session.commit()
+
+            message_id = await channel_service.publish_listing(listing_id)
+            if not message_id:
+                raise RuntimeError("Kanalga yuborish muvaffaqiyatsiz tugadi")
+
+            async with async_session() as session:
+                current = await ListingRepo.get(session, listing_id)
+                if not current:
+                    raise RuntimeError("E'lon post yuborilgandan keyin DB'dan topilmadi")
+                post = await ChannelPostRepo.get_by_listing(session, listing_id)
+                if post:
+                    post.channel_id = channel_service.channel_id
+                    post.message_id = message_id
+                else:
+                    await ChannelPostRepo.create(
+                        session, listing_id, channel_service.channel_id, message_id
+                    )
+                current.status = "ACTIVE"
+                current.marketplace_enabled = True
+                await session.commit()
+
+            return True, "OK"
+
+        except Exception:
+            logger.exception("Listing publish failed for listing #%s", listing_id)
+            if message_id:
+                await channel_service.delete_published_message(message_id)
+
+            try:
+                async with async_session() as session:
+                    current = await ListingRepo.get(session, listing_id)
+                    if current:
+                        current.status = "FAILED"
+                        current.marketplace_enabled = False
+                        await session.commit()
+            except Exception:
+                logger.exception("Could not mark listing #%s as FAILED", listing_id)
+
+            if charged_now or already_charged:
+                credited = await balance_service.atomic_credit(telegram_id, price)
+                if credited:
+                    try:
+                        await transaction_service.create(
+                            user_id=owner.id,
+                            amount=price,
+                            ttype="refund",
+                            description=f"E'lon #{listing_id} kanalga chiqmaganligi uchun refund",
+                            related_listing_id=listing_id,
+                        )
+                    except Exception:
+                        logger.exception("Could not record refund transaction for #%s", listing_id)
+            return False, "Kanalga joylash amalga oshmadi. Pul qaytarildi."
 
     async def mark_sold(self, listing_id: int, owner_tg_id: int) -> bool:
         async with async_session() as session:
