@@ -9,31 +9,80 @@
     if (height > 0) document.documentElement.style.setProperty("--tg-viewport-height", height + "px");
   }
 
+  let fullscreenRequested = false;
+  let fullscreenConfirmed = !!(tg && tg.isFullscreen);
+
+  function syncTelegramViewport() {
+    if (!tg) return;
+    const height = Number(tg.viewportStableHeight || tg.viewportHeight || 0);
+    if (height > 0) {
+      document.documentElement.style.setProperty("--tg-viewport-height", height + "px");
+    }
+    document.documentElement.classList.toggle("telegram-fullscreen", !!tg.isFullscreen);
+  }
+
+  function askTelegramFullscreen(force) {
+    if (!tg) return;
+    try { tg.expand(); } catch (_) {}
+
+    const supported = typeof tg.isVersionAtLeast === "function" &&
+      tg.isVersionAtLeast("8.0") &&
+      typeof tg.requestFullscreen === "function";
+    if (!supported || tg.isFullscreen || (fullscreenRequested && !force)) {
+      syncTelegramViewport();
+      return;
+    }
+
+    fullscreenRequested = true;
+    try {
+      // Register response handlers before sending the request. The old code
+      // sent it first and registered fullscreenFailed afterwards.
+      tg.requestFullscreen();
+    } catch (error) {
+      console.warn("Telegram fullscreen request failed:", error);
+      fullscreenRequested = false;
+      try { tg.expand(); } catch (_) {}
+    }
+    syncTelegramViewport();
+  }
+
   function maximizeTelegramApp() {
     if (!tg) return;
     try { tg.ready(); } catch (_) {}
-    try { tg.expand(); } catch (_) {}
+    try { tg.setHeaderColor("#090d18"); tg.setBackgroundColor("#090d18"); } catch (_) {}
+
+    // The previous implementation requested fullscreen before listening for
+    // Telegram's reply, so iOS failures were silently ignored.
     try {
-      if (typeof tg.isVersionAtLeast === "function" &&
-          tg.isVersionAtLeast("8.0") &&
-          typeof tg.requestFullscreen === "function" &&
-          !tg.isFullscreen) {
-        tg.requestFullscreen();
-      }
-    } catch (_) {
-      try { tg.expand(); } catch (_) {}
-    }
-    try {
-      syncTelegramViewport();
       tg.onEvent("viewportChanged", syncTelegramViewport);
-      tg.onEvent("fullscreenChanged", syncTelegramViewport);
-      tg.onEvent("fullscreenFailed", () => {
+      tg.onEvent("fullscreenChanged", event => {
+        fullscreenConfirmed = !!(event && event.is_fullscreen);
+        syncTelegramViewport();
+      });
+      tg.onEvent("fullscreenFailed", event => {
+        fullscreenRequested = false;
+        fullscreenConfirmed = false;
+        console.warn("Telegram fullscreen unavailable:", event && event.error);
         try { tg.expand(); } catch (_) {}
         syncTelegramViewport();
       });
-      tg.setHeaderColor("#090d18");
-      tg.setBackgroundColor("#090d18");
     } catch (_) {}
+
+    askTelegramFullscreen(false);
+    syncTelegramViewport();
+
+    // Some Telegram iOS WebViews ignore the first startup request. Retry
+    // once after the page has settled and once within the first user gesture.
+    window.setTimeout(() => {
+      if (!fullscreenConfirmed && !tg.isFullscreen) {
+        askTelegramFullscreen(true);
+      }
+    }, 450);
+    document.addEventListener("pointerdown", () => {
+      if (!fullscreenConfirmed && !tg.isFullscreen) {
+        askTelegramFullscreen(true);
+      }
+    }, { once: true, passive: true });
   }
 
   maximizeTelegramApp();
