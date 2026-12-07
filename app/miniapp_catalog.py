@@ -156,7 +156,7 @@ async def save_skin(request):
             VALUES (:key,:hero,:name,:rarity,:url,:data,:active,:sort)
             ON CONFLICT (key) DO UPDATE SET
               hero_key=EXCLUDED.hero_key, name=EXCLUDED.name, rarity=EXCLUDED.rarity,
-              image_url=EXCLUDED.image_url,
+              image_url=COALESCE(EXCLUDED.image_url, mlbb_skins.image_url),
               image_data=COALESCE(EXCLUDED.image_data, mlbb_skins.image_data),
               active=EXCLUDED.active, sort_order=EXCLUDED.sort_order
         """), {
