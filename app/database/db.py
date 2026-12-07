@@ -24,6 +24,8 @@ async def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS lucky_ad_credit INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS lucky_gift VARCHAR(128)",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS giveaway_notified_id INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS mlbb_user_id VARCHAR(24)",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS mlbb_zone_id VARCHAR(16)",
             "ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS media_type VARCHAR(16) NOT NULL DEFAULT 'video'",
             "ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS target_channel_id VARCHAR(128)",
             "ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS required_channels TEXT NOT NULL DEFAULT '[]'",
