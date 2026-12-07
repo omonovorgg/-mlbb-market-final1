@@ -320,21 +320,29 @@
   }
 
   function listingCard(listing) {
-    const selected = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
+    const selected = (listing.importantSkins || []).map(skinByKey).filter(Boolean).slice(0, 6);
     const badge = listing.isTop ? '<span class="listing-badge top">✦ TOP</span>' :
       (listing.promo && listing.promo !== "NONE" ? '<span class="listing-badge top">' + esc(listing.promo) + '</span>' : "");
-    const skins = selected.slice(0, 3).map(s => s.image
-      ? '<img src="' + esc(s.image) + '" alt="' + esc(s.name) + '">'
-      : '<span class="skin-name-chip">' + esc(s.name) + '</span>'
-    ).join("");
-    const count = selected.length > 3 ? '<span>+' + (selected.length - 3) + '</span>' : "";
+    const mainHeroName = String(listing.mainHero || "").trim().toLowerCase();
+    const mainHero = state.catalog.heroes.find(hero =>
+      hero.key.toLowerCase() === mainHeroName || hero.name.toLowerCase() === mainHeroName
+    );
+    const artwork = selected.length
+      ? '<div class="listing-art-skins">' + selected.map(skin =>
+          skin.image
+            ? '<img src="' + esc(skin.image) + '" alt="' + esc(skin.name) + '" loading="lazy">'
+            : '<span class="listing-art-fallback">' + esc(skin.name) + '</span>'
+        ).join("") + '</div>'
+      : (mainHero && mainHero.image
+          ? '<img class="listing-art-main-hero" src="' + esc(mainHero.image) + '" alt="' + esc(mainHero.name) + '" loading="lazy">'
+          : '<div class="listing-art-main-fallback">' + esc(mainHero ? mainHero.name : (listing.mainHero || listing.rank || "MLBB")) + '</div>');
     return '<button class="listing-card" data-action="detail" data-id="' + listing.id + '">' +
-      '<div class="listing-art">' + badge + '<span class="rank-label">' + esc(listing.rank || "Account") + '</span></div>' +
+      '<div class="listing-art">' + artwork + badge +
+      '<span class="rank-label">' + esc(listing.rank || "Account") + '</span></div>' +
       '<div class="listing-content"><h3>' + esc(listing.title) + '</h3>' +
       '<div class="listing-price">' + money(listing.price) + '</div>' +
       '<div class="listing-stats"><span>🎯 ' + esc(listing.winRate || 0) + '% WR</span><span>🦸 ' + num(listing.heroCount) + ' hero</span><span>🎨 ' + num(listing.skinCount) + ' skin</span></div>' +
       (listing.collectionValue ? '<div class="listing-collection">💎 Kolleksiya · ' + num(listing.collectionValue) + ' ball</div>' : '') +
-      (selected.length ? '<div class="listing-skins">' + skins + count + '</div>' : "") +
       '</div></button>';
   }
 

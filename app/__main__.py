@@ -121,7 +121,7 @@ async def main():
     # Keep Mini App beside the message input, not in the reply keyboard.
     await bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
-            text="🚀 MINI APP",
+            text="MARKET APP 🚀",
             web_app=WebAppInfo(url=config.webapp_url),
         )
     )
