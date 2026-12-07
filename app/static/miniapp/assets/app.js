@@ -164,7 +164,10 @@
     const selected = (listing.importantSkins || []).map(skinByKey).filter(Boolean);
     const badge = listing.isTop ? '<span class="listing-badge top">✦ TOP</span>' :
       (listing.promo && listing.promo !== "NONE" ? '<span class="listing-badge top">' + esc(listing.promo) + '</span>' : "");
-    const skins = selected.slice(0, 3).map(s => s.image ? '<img src="' + esc(s.image) + '" alt="' + esc(s.name) + '">' : "").join("");
+    const skins = selected.slice(0, 3).map(s => s.image
+      ? '<img src="' + esc(s.image) + '" alt="' + esc(s.name) + '">'
+      : '<span class="skin-name-chip">' + esc(s.name) + '</span>'
+    ).join("");
     const count = selected.length > 3 ? '<span>+' + (selected.length - 3) + '</span>' : "";
     return '<button class="listing-card" data-action="detail" data-id="' + listing.id + '">' +
       '<div class="listing-art">' + badge + '<span class="rank-label">' + esc(listing.rank || "Account") + '</span></div>' +
