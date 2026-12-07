@@ -238,9 +238,12 @@ async def filtered_listings(request):
     now = datetime.utcnow()
 
     async with async_session() as session:
+        # A listing is public in Mini App only after its channel post was
+        # successfully created and recorded. Drafts/failed posts stay invisible.
         statement = (
-            select(Listing, User)
+            select(Listing, User, ChannelPost)
             .join(User, User.id == Listing.user_id)
+            .join(ChannelPost, ChannelPost.listing_id == Listing.id)
             .where(Listing.status == "ACTIVE", Listing.marketplace_enabled.is_(True))
         )
         if listing_id:
@@ -281,13 +284,10 @@ async def filtered_listings(request):
             statement.order_by(Listing.is_top.desc(), Listing.created_at.desc()).limit(300)
         )).all()
         items = []
-        for listing, seller in rows:
-            channel_post = await session.scalar(
-                select(ChannelPost).where(ChannelPost.listing_id == listing.id)
-            )
+        for listing, seller, channel_post in rows:
             channel_url = _channel_post_url(
                 channel_post.channel_id, channel_post.message_id
-            ) if channel_post else ""
+            )
             try:
                 owned_skins = json.loads(listing.important_skins or "[]")
                 if not isinstance(owned_skins, list):
