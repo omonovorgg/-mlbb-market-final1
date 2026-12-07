@@ -374,7 +374,8 @@ async def set_collection_value(msg: Message, state: FSMContext):
         await msg.answer(format_listing_preview(data["draft"]), reply_markup=preview_kb())
         return
     await state.set_state(ListingCreate.skin_hero)
-    skin_markup = await _skin_hero_keyboard()
+    await state.update_data(skin_hero_page=0)
+    skin_markup = await _skin_hero_keyboard(0)
     if not skin_markup:
         skin_markup = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="⏭ Muhim skinlarni o'tkazib yuborish", callback_data="skin_skip")]
