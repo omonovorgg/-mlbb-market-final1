@@ -1,6 +1,6 @@
 from aiogram import Router, F, Bot
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 from aiogram.fsm.context import FSMContext
 from app.keyboards.user_kb import main_menu_kb, back_kb
 from app.utils.security import safe_edit
@@ -95,6 +95,23 @@ async def cmd_start(msg: Message, state: FSMContext):
     if payload.startswith("gw_") and payload[3:].isdigit():
         await state.clear()
         await _send_giveaway_join(msg, int(payload[3:]))
+        return
+    if payload.startswith("listing_") and payload[8:].isdigit():
+        listing_id = int(payload[8:])
+        await state.clear()
+        base_url = config.webapp_url
+        separator = "&" if "?" in base_url else "?"
+        app_url = f"{base_url}{separator}listing={listing_id}"
+        await msg.answer(
+            f"🎮 <b>Akkaunt #{listing_id}</b>\n\n"
+            "Shu e'lonning Mini App'dagi tafsilotlarini ochish uchun tugmani bosing.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(
+                    text="📱 MINI APP'DA OCHISH",
+                    web_app=WebAppInfo(url=app_url),
+                )
+            ]]),
+        )
         return
     if payload in {"create_listing", "my_listings", "balance"}:
         if not await _is_subscribed(msg.bot, msg.from_user.id):
