@@ -435,7 +435,7 @@
       return '<div class="catalog-row" data-catalog-kind="hero" data-catalog-name="' + esc(hero.name.toLowerCase()) + '">' +
         imageOrFallback(hero.image, hero.name, hero.image ? "" : "catalog-fallback") +
         '<span><strong>' + esc(hero.name) + '</strong><small>' + count + ' ta skin · ' + imageLabel + ' · ' + (hero.active ? "Faol" : "Yashirin") + '</small></span>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<div class="catalog-actions">' +
         '<button class="text-link" data-action="admin-add-skin" data-key="' + esc(hero.key) + '">＋ Skin</button>' +
         '<button class="text-link" data-action="admin-edit-hero" data-key="' + esc(hero.key) + '">Tahrirlash</button>' +
         (hero.active ? '<button class="text-link" data-action="admin-delete-hero" data-key="' + esc(hero.key) + '">Yashirish</button>' : '') +
@@ -445,7 +445,7 @@
       return '<div class="catalog-row" data-catalog-kind="skin" data-catalog-name="' + esc((skin.name + " " + (heroByKey(skin.heroKey)?.name || "")).toLowerCase()) + '">' +
         imageOrFallback(skin.image, skin.name, skin.image ? "" : "catalog-fallback") +
         '<span><strong>' + esc(skin.name) + '</strong><small>' + esc(heroByKey(skin.heroKey)?.name || skin.heroKey) + ' · ' + esc(rarityLabel(skin.rarity)) + (skin.image ? '' : ' · Rasm qo‘shilmagan') + '</small></span>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<div class="catalog-actions">' +
         '<button class="text-link" data-action="admin-edit-skin" data-key="' + esc(skin.key) + '">Tahrirlash</button>' +
         '<button class="text-link" data-action="admin-delete-skin" data-key="' + esc(skin.key) + '">Yashirish</button>' +
         '</div></div>';
