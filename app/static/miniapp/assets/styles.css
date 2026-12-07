@@ -197,3 +197,10 @@ h3{font-size:15px;margin-bottom:7px}
 .listing-stats span{font-size:11px}
 .skin-name-list{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 14px}
 .skin-name-chip{border:1px solid rgba(104,227,245,.2);background:rgba(104,227,245,.08);border-radius:999px;padding:7px 10px;font-size:11px;color:#d9faff}
+
+.balance-grid-single{grid-template-columns:1fr}
+.admin-error{margin:12px 0;padding:14px;border:1px solid rgba(255,127,145,.25);border-radius:15px;background:rgba(255,127,145,.07)}
+.admin-error strong{display:block;font-size:12px;color:#ffb0bb}
+.admin-error p{margin:6px 0 10px;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.menu-row:active{background:rgba(104,227,245,.06)}
+.coin-dot{font-size:9px;font-weight:900;letter-spacing:.2px;color:var(--gold)}
