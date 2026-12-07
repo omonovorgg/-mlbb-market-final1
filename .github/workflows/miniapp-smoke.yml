@@ -65,6 +65,6 @@ jobs:
           ! grep -Fxq '    $(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.tab === activeNavTab));' app/static/miniapp/assets/app.js
           grep -Fq 'safeAreaChanged' app/static/miniapp/assets/app.js
           grep -Fq 'contentSafeAreaChanged' app/static/miniapp/assets/app.js
-          grep -Fq '--tg-content-safe-area-inset-top' app/static/miniapp/assets/styles.css
+          grep -Fq -- '--tg-content-safe-area-inset-top' app/static/miniapp/assets/styles.css
       - name: Check Mini App JavaScript syntax
         run: node --check app/static/miniapp/assets/app.js
