@@ -317,3 +317,198 @@ body{min-height:var(--tg-viewport-height,100dvh)}
   .hero-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
   .listing-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+
+/* Premium MLBB artwork cards: preserve the source art, fill empty letterbox space
+   with a subdued blurred copy, and give every skin a distinct rarity marker. */
+.hero-grid{align-items:stretch;gap:12px}
+.hero-tile{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  border-radius:18px;
+  background:linear-gradient(160deg,#1c2b45,#101828);
+}
+.hero-tile .art-stage{
+  width:100%;
+  aspect-ratio:4/5;
+  min-height:0;
+  flex:none;
+}
+.hero-tile strong{
+  min-height:38px;
+  display:flex;
+  align-items:center;
+  font-size:11px;
+  padding:8px 10px;
+}
+.skin-row{gap:12px;padding:2px 2px 13px}
+.skin-chip{
+  position:relative;
+  flex:0 0 clamp(150px,42vw,184px);
+  border-radius:18px;
+  background:linear-gradient(160deg,#1c2b45,#101828);
+  border-color:rgba(150,180,230,.18);
+  box-shadow:0 12px 26px rgba(0,0,0,.2);
+}
+.skin-chip .art-stage{
+  width:100%;
+  aspect-ratio:4/5;
+  min-height:0;
+}
+.art-stage{
+  position:relative;
+  display:block;
+  width:100%;
+  overflow:hidden;
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse at 50% 20%,rgba(96,163,211,.24),transparent 56%),
+    linear-gradient(145deg,#263954,#121b2d 72%,#252143);
+}
+.art-stage-backdrop{
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:none;
+  object-fit:cover;
+  object-position:center 28%;
+  filter:blur(17px) brightness(.34) saturate(.82);
+  opacity:.9;
+  transform:scale(1.16);
+  padding:0!important;
+}
+.art-stage-image{
+  position:absolute;
+  inset:0;
+  z-index:1;
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:none;
+  object-fit:contain;
+  object-position:center;
+  padding:5px!important;
+  border:0;
+  background:transparent!important;
+  filter:drop-shadow(0 8px 12px rgba(0,0,0,.34));
+}
+.art-stage-missing{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  color:#93a8c8;
+  background:
+    radial-gradient(circle at 50% 35%,rgba(104,227,245,.17),transparent 45%),
+    linear-gradient(145deg,#1b2d47,#101827);
+}
+.art-stage-monogram{
+  width:48px;
+  height:48px;
+  display:grid;
+  place-items:center;
+  border-radius:16px;
+  border:1px solid rgba(104,227,245,.22);
+  background:rgba(104,227,245,.08);
+  color:var(--cyan);
+  font:700 24px "Space Grotesk";
+}
+.art-stage-missing span{font-size:10px;font-weight:700}
+.skin-art-badge{
+  position:absolute;
+  z-index:3;
+  top:10px;
+  left:9px;
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:999px;
+  padding:5px 8px;
+  background:rgba(7,12,22,.72);
+  backdrop-filter:blur(10px);
+  color:#e7eefb;
+  font-size:9px;
+  line-height:1;
+  font-weight:900;
+  letter-spacing:.65px;
+  text-transform:uppercase;
+}
+.skin-art-badge.rarity-basic{color:#c5d0e1}
+.skin-art-badge.rarity-elite{color:#91e8bd}
+.skin-art-badge.rarity-special{color:#82d3ff}
+.skin-art-badge.rarity-epic{color:#c0a6ff}
+.skin-art-badge.rarity-collector{color:#f9dc8c}
+.skin-art-badge.rarity-legend{color:#ffae91}
+.skin-art-badge.rarity-starlight{color:#ffc0f4}
+.skin-art-badge.rarity-zodiac{color:#ffcf8f}
+.skin-art-badge.rarity-collaboration{color:#9bf0f1}
+.skin-art-badge.rarity-limited{
+  color:#ff9fb5;
+  border-color:rgba(255,126,160,.38);
+  background:rgba(76,17,42,.76);
+  box-shadow:0 0 22px rgba(255,91,145,.16);
+}
+.skin-chip.rarity-limited-card{
+  border-color:rgba(255,126,160,.3);
+  box-shadow:0 12px 28px rgba(43,8,30,.34);
+}
+.skin-chip strong{
+  min-height:40px;
+  font-size:11px;
+  line-height:1.25;
+  padding:10px 10px 4px;
+  white-space:normal;
+  display:block;
+}
+.skin-chip .skin-meta{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:5px;
+  padding:0 10px 11px;
+}
+.skin-chip .skin-hero-name{
+  color:var(--muted);
+  font-size:9px;
+  font-weight:700;
+}
+.skin-chip .rarity{
+  padding:5px 8px;
+  font-size:9px;
+  border:1px solid rgba(255,255,255,.08);
+}
+.detail-skins{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.detail-skin{
+  position:relative;
+  min-width:0;
+  border-radius:15px;
+  padding:0;
+  text-align:left;
+}
+.detail-skin .art-stage{
+  width:100%;
+  aspect-ratio:4/5;
+  min-height:0;
+}
+.detail-skin strong{
+  padding:9px 9px 4px;
+  min-height:38px;
+  font-size:10px;
+  line-height:1.3;
+  white-space:normal;
+  overflow:visible;
+  text-overflow:clip;
+}
+.detail-skin .skin-art-badge{top:7px;left:7px;font-size:8px;padding:4px 6px}
+@media(min-width:800px){
+  .hero-grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:15px}
+  .hero-tile .art-stage{aspect-ratio:4/5}
+  .hero-tile strong{font-size:13px;min-height:43px}
+  .skin-chip{flex-basis:210px}
+  .skin-chip .art-stage{aspect-ratio:4/5}
+  .detail-skins{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .detail-skin .art-stage{aspect-ratio:4/5}
+}
