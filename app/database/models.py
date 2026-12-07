@@ -9,6 +9,8 @@ class User(Base):
     telegram_id:Mapped[int]=mapped_column(BigInteger,unique=True,index=True)
     username:Mapped[str|None]=mapped_column(String(64),nullable=True)
     first_name:Mapped[str|None]=mapped_column(String(128),nullable=True)
+    mlbb_user_id:Mapped[str|None]=mapped_column(String(24),nullable=True)
+    mlbb_zone_id:Mapped[str|None]=mapped_column(String(16),nullable=True)
     balance:Mapped[int]=mapped_column(Integer,default=0)
     diamonds:Mapped[int]=mapped_column(Integer,default=0)
     game_coins:Mapped[int]=mapped_column(Integer,default=500)
