@@ -8,11 +8,22 @@
 
   function syncTelegramViewport() {
     if (!tg) return;
+    const root = document.documentElement;
     const height = Number(tg.viewportStableHeight || tg.viewportHeight || 0);
-    if (height > 0) {
-      document.documentElement.style.setProperty("--tg-viewport-height", height + "px");
-    }
-    document.documentElement.classList.toggle("telegram-fullscreen", !!tg.isFullscreen);
+    if (height > 0) root.style.setProperty("--tg-viewport-height", height + "px");
+
+    // Telegram fullscreen reports both OS safe areas (notch/home indicator)
+    // and Telegram content insets. Keep them separate so CSS can combine them
+    // without pushing the whole interface underneath the iOS status bar.
+    const systemInsets = tg.safeAreaInset || {};
+    const contentInsets = tg.contentSafeAreaInset || {};
+    ["top", "right", "bottom", "left"].forEach(side => {
+      const systemValue = Number(systemInsets[side] || 0);
+      const contentValue = Number(contentInsets[side] || 0);
+      root.style.setProperty("--tg-safe-area-inset-" + side, Math.max(0, systemValue) + "px");
+      root.style.setProperty("--tg-content-safe-area-inset-" + side, Math.max(0, contentValue) + "px");
+    });
+    root.classList.toggle("telegram-fullscreen", !!tg.isFullscreen);
   }
 
   function askTelegramFullscreen(force) {
@@ -49,6 +60,9 @@
     // Telegram's reply, so iOS failures were silently ignored.
     try {
       tg.onEvent("viewportChanged", syncTelegramViewport);
+      tg.onEvent("safeAreaChanged", syncTelegramViewport);
+      tg.onEvent("contentSafeAreaChanged", syncTelegramViewport);
+      window.addEventListener("resize", syncTelegramViewport, { passive: true });
       tg.onEvent("fullscreenChanged", event => {
         fullscreenConfirmed = !!(event && event.is_fullscreen);
         syncTelegramViewport();
@@ -211,8 +225,8 @@
       const launchId = getLaunchListingId();
       if (launchId) await openListingDetail(launchId);
     } catch (error) {
-      console.error(error);
-      $("#view").innerHTML = emptyState("Ulanish xatosi", "Internet aloqasini tekshirib, sahifani qayta oching.", "↻");
+      console.error("Mini App yuklash/render xatosi:", error);
+      $("#view").innerHTML = emptyState("Sahifani ko‘rsatib bo‘lmadi", "Interfeys xatoligi yuz berdi. Sahifani qayta oching.", "↻");
     }
   }
 
