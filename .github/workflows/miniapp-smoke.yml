@@ -24,6 +24,20 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Compile Python
         run: python -m compileall -q app bot.py
+      - name: Validate complete MLBB catalogue snapshot
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("app/data/mlbb_catalog_seed.json").read_text(encoding="utf-8"))
+          assert len(data["heroes"]) == 133, len(data["heroes"])
+          assert len(data["skins"]) == 1091, len(data["skins"])
+          assert sum(bool(item["image_url"]) for item in data["skins"]) == 1079
+          assert len({item["key"] for item in data["skins"]}) == 1091
+          hero_keys = {hero["key"] for hero in data["heroes"]}
+          assert all(item["hero_key"] in hero_keys for item in data["skins"])
+          print("133 heroes, 1091 skins, 1079 image URLs: OK")
+          PY
       - name: Import application routes and seller flow
         env:
           BOT_TOKEN: "000000:TEST"
