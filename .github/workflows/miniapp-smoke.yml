@@ -70,6 +70,12 @@ jobs:
           grep -Fq 'grid-template-columns:repeat(3,minmax(0,1fr))!important' app/static/miniapp/assets/styles.css
           test "$(grep -c 'class="nav-item' app/static/miniapp/index.html)" -eq 3
           grep -Fq 'Yangi e’lon berish' app/static/miniapp/assets/app.js
+          grep -Fq '.join(ChannelPost, ChannelPost.listing_id == Listing.id)' app/miniapp_catalog.py
+          grep -Fq 'select(Listing, User, ChannelPost)' app/miniapp_catalog.py
+          grep -Fq 'detail-skin-gallery' app/static/miniapp/assets/app.js
+          grep -Fq 'skinArtwork(skin)' app/static/miniapp/assets/app.js
+          grep -Fq '.detail-skin-gallery' app/static/miniapp/assets/styles.css
+          grep -Fq 'art-stage.image-error' app/static/miniapp/assets/styles.css
           grep -Fq -- '--tg-content-safe-area-inset-top' app/static/miniapp/assets/styles.css
       - name: Check Mini App JavaScript syntax
         run: node --check app/static/miniapp/assets/app.js
