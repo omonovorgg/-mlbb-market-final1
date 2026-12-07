@@ -84,8 +84,8 @@ async def retry_failed_listing(cb: CallbackQuery):
     if not listing or not user or listing.user_id != user.id:
         await safe_answer(cb, "E'lon topilmadi yoki sizga tegishli emas.", show_alert=True)
         return
-    if listing.status != "FAILED":
-        await safe_answer(cb, "Faqat joylanmagan e'lonni qayta yuborish mumkin.", show_alert=True)
+    if listing.status not in {"FAILED", "DRAFT"}:
+        await safe_answer(cb, "Faqat Draft yoki joylanmagan e'lonni yuborish mumkin.", show_alert=True)
         return
     await safe_answer(cb, "⏳ E'lon qayta yuborilmoqda...")
     ok, message = await listing_service.activate_and_publish(listing_id, cb.from_user.id)
