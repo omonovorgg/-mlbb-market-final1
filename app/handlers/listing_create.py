@@ -50,13 +50,22 @@ def _empty_draft() -> dict:
 
 
 
-async def _skin_hero_keyboard():
+async def _skin_hero_keyboard(page: int = 0):
+    page = max(0, int(page))
+    page_size = 20
     async with async_session() as session:
-        rows = (await session.execute(text(
-            "SELECT key, name FROM mlbb_heroes WHERE active=TRUE ORDER BY sort_order, name"
-        ))).all()
-    if not rows:
+        total = int(await session.scalar(text(
+            "SELECT count(*) FROM mlbb_heroes WHERE active=TRUE"
+        )) or 0)
+        rows = (await session.execute(text("""
+            SELECT key, name FROM mlbb_heroes
+            WHERE active=TRUE
+            ORDER BY sort_order, name
+            LIMIT :limit OFFSET :offset
+        """), {"limit": page_size, "offset": page * page_size})).all()
+    if not total:
         return None
+
     buttons = []
     row = []
     for key, name in rows:
@@ -66,9 +75,52 @@ async def _skin_hero_keyboard():
             row = []
     if row:
         buttons.append(row)
+
+    pages = max(1, (total + page_size - 1) // page_size)
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"skinhero_page:{page-1}"))
+    nav.append(InlineKeyboardButton(text=f"{page+1}/{pages}", callback_data="skinhero_page:noop"))
+    if (page + 1) * page_size < total:
+        nav.append(InlineKeyboardButton(text="Keyingi ➡️", callback_data=f"skinhero_page:{page+1}"))
+    if nav:
+        buttons.append(nav)
     buttons.append([InlineKeyboardButton(text="✅ Tanlovni yakunlash", callback_data="skin_finish")])
     buttons.append([InlineKeyboardButton(text="O'tkazib yuborish", callback_data="skin_skip")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+@router.callback_query(F.data.startswith("skinhero_page:"), StateFilter(ListingCreate.skin_hero))
+async def change_skin_hero_page(cb: CallbackQuery, state: FSMContext):
+    value = cb.data.rsplit(":", 1)[1]
+    if value == "noop":
+        await safe_answer(cb)
+        return
+    page = max(0, int(value))
+    await state.update_data(skin_hero_page=page)
+    markup = await _skin_hero_keyboard(page)
+    await safe_edit(
+        cb,
+        "9️⃣ <b>Muhim skinlar</b>\nHero tanlang va akkauntda mavjud skinlarni belgilang. "
+        "Bir nechta hero bo'yicha tanlashingiz mumkin.",
+        reply_markup=markup
+    )
+    await safe_answer(cb)
+
+
+async def _skin_names(keys: list[str]) -> list[str]:
+    keys = [str(key) for key in (keys or [])[:30] if key]
+    if not keys:
+        return []
+    params = {f"k{i}": key for i, key in enumerate(keys)}
+    placeholders = ", ".join(f":k{i}" for i in range(len(keys)))
+    async with async_session() as session:
+        rows = (await session.execute(
+            text(f"SELECT key, name FROM mlbb_skins WHERE active=TRUE AND key IN ({placeholders})"),
+            params
+        )).all()
+    names = {key: name for key, name in rows}
+    return [names[key] for key in keys if key in names]
 
 
 async def _skin_picker(hero_key: str, selected: list[str]):
@@ -129,16 +181,19 @@ async def toggle_important_skin(cb: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "skin_done_hero", StateFilter(ListingCreate.important_skins))
 async def skin_done_hero(cb: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    page = max(0, int(data.get("skin_hero_page", 0) or 0))
     await state.set_state(ListingCreate.skin_hero)
-    markup = await _skin_hero_keyboard()
+    markup = await _skin_hero_keyboard(page)
     await safe_edit(cb, "🦸 Yana hero tanlaysizmi? Muhim skinlarni belgilang:", reply_markup=markup)
     await safe_answer(cb)
 
 
 async def _finish_skin_selection(message_or_callback, state: FSMContext):
     data = await state.get_data()
+    data["draft"]["important_skins_names"] = await _skin_names(data["draft"].get("important_skins", []))
     if data.get("editing_preview_field"):
-        await state.update_data(editing_preview_field=None, current_skin_hero=None)
+        await state.update_data(editing_preview_field=None, current_skin_hero=None, draft=data["draft"])
         await state.set_state(ListingCreate.preview)
         if isinstance(message_or_callback, CallbackQuery):
             await safe_edit(message_or_callback, format_listing_preview(data["draft"]), reply_markup=preview_kb())
