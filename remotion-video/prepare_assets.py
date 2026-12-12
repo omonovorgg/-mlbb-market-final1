@@ -205,10 +205,18 @@ source_credits = [
     }
     for s in sources
 ]
+used_creator_set = {name for names in used_sources.values() for name in names}
+with (PUBLIC / "attribution.txt").open("w", encoding="utf-8") as f:
+    f.write("GAMEPLAY MANBALARI / VIDEO CREDITS\n")
+    for item in source_credits:
+        if item["creator"] in used_creator_set:
+            f.write(f"{item['creator']} — {item.get('title','')} — {item['url']}\n")
+
 metadata = {
     "sources": source_credits,
+    "used_creators": sorted(used_creator_set),
     "scene_durations_seconds": DURATIONS,
-    "scene_source_creators": {str(i+1): sorted(set(names)) for i, names in enumerate(used_sources)},
+    "scene_source_creators": {str(i+1): sorted(set(names)) for i, names in used_sources.items()},
     "video": {"width": 2160, "height": 3840, "fps": 30, "duration_seconds": 78},
     "audio": {"voice": "uz-UZ-SardorNeural", "original_music": True, "source_audio_muted": True},
     "note": "Creator-generated source video excerpts; attribution included. Permission for reuse is not verified.",
