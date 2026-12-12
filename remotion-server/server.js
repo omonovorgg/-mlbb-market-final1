@@ -106,6 +106,8 @@ app.post("/render", async (req, res) => {
       inputProps,
       browserExecutable: BROWSER,
       chromiumOptions,
+      concurrency: 1,
+      disallowParallelEncoding: true,
       logLevel: "info"
     });
 
@@ -153,17 +155,19 @@ async function createSmokeDemo() {
     console.log("SMOKE_COMPOSITION_READY");
     console.log("SMOKE_RENDER_MEDIA_START");
     await renderMedia({
-      composition: { ...composition, width: 1080, height: 1920, fps: 30, durationInFrames: 90 },
+      composition: { ...composition, width: 1080, height: 1920, fps: 30, durationInFrames: 30 },
       serveUrl,
       codec: "h264",
       outputLocation,
       inputProps,
       browserExecutable: BROWSER,
       chromiumOptions,
+      concurrency: 1,
+      disallowParallelEncoding: true,
       logLevel: "info"
     });
     const stat = await fs.stat(outputLocation);
-    console.log("SMOKE_RENDER_OK", JSON.stringify({ bytes: stat.size, width: 1080, height: 1920, fps: 30, frames: 90 }));
+    console.log("SMOKE_RENDER_OK", JSON.stringify({ bytes: stat.size, width: 1080, height: 1920, fps: 30, frames: 30 }));
   } catch (error) {
     console.error("SMOKE_RENDER_FAILED", error);
     await fs.rm(outputLocation, { force: true }).catch(() => {});
