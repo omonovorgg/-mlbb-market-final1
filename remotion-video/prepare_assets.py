@@ -116,9 +116,20 @@ for i, img in enumerate(thumbs):
     draw.text((x+14, y+276), f"SCENE {i+1}  |  {DURATIONS[i]}s", font=font, fill=(70, 225, 255))
 sheet.save(PUBLIC / "source-contact-sheet.jpg", quality=90)
 
+source_info_path = PUBLIC / "source-info.json"
+source_info = json.loads(source_info_path.read_text(encoding="utf-8")) if source_info_path.exists() else {
+    "video_id": "C7WFDFT-f2Y",
+    "url": "https://www.youtube.com/watch?v=C7WFDFT-f2Y",
+    "title": "Mobile Legends: Bang Bang Official — Aspirants Unite",
+    "uploader": "Mobile Legends: Bang Bang Official",
+}
+
 metadata = {
-    "source": "Mobile Legends: Bang Bang Official — Aspirants Unite",
-    "source_url": "https://www.youtube.com/watch?v=C7WFDFT-f2Y",
+    "source": source_info.get("title") or "Official MLBB esports match VOD",
+    "source_channel": source_info.get("uploader") or "MLBB esports",
+    "source_url": source_info.get("url") or "https://www.youtube.com/watch?v=C7WFDFT-f2Y",
+    "retrieval_route": source_info.get("retrieval_route", "manual"),
+    "source_video_id": source_info.get("video_id", "C7WFDFT-f2Y"),
     "source_duration_seconds": round(source_duration, 2),
     "scene_durations_seconds": DURATIONS,
     "scene_source_fractions": FRACTIONS,
