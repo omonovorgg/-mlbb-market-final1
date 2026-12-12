@@ -1,21 +1,23 @@
-Bir xil qahramon, bir xil daqiqa. U seni eritadi, sen esa unga tegolmaysan. Nega?
+Bir xil qahramon, bir xil daqiqa. Lekin u seni eritib yuboryapti, sen esa unga deyarli tegolmaysan. Nega?
 
-Ko‘pchilik o‘yin o‘lim uchun uroningni pasaytiradi, deb o‘ylaydi. Yo‘q. Asosiy uron avtomatik kamaymaydi. Sen iqtisodda orqada qolding.
+Ko‘pchilik o‘yin o‘lim uchun uroningni pasaytiradi, deb o‘ylaydi. Yo‘q! Asosiy uron avtomatik kamaymaydi. Sen iqtisodda orqada qolding.
 
-Sen taymer kutayotganingda, raqib minion va jungle farm qiladi. Seni yiqqani uchun ham gold oladi. Natijada itemlarni sendan oldin yig‘adi.
+Sen qayta tirilish taymeriga qarab o‘tirganingda, raqib minion va jungle farm yig‘yapti. Ustiga, seni yiqqani uchun gold ham oldi. O‘yin cho‘zilgan sari kutish vaqti uzayishi mumkin.
 
-Unda uchta item, senda ikkita. Darajasi balandroq. Kam gold — kechikkan item — kam damage.
+Unda uchta item, senda ikkita. Uning leveli balandroq. Mana o‘sha sirli damage farqi! Kam gold, kechikkan item, kam uron. Kuchsizsan, yana o‘lasan, yana orqada qolasan.
 
-Endi qaytishning besh usuli. Birinchi: xaritaga tez-tez qara. Raqib ko‘rinmasa, yolg‘iz yurmagin.
+Endi bu aylanani sindiramiz. Beshinchi usulni o‘tkazib yuborma!
 
-Ikkinchi: tank ortida tur. Birinchi bo‘lib kirmagin. Hujum qil, chekin, yana hujum qil.
+Birinchi: xaritaga har bir necha soniyada qara. Raqib ko‘rinmasa, yolg‘iz yurmagin.
 
-Uchinchi: qayta tirildingmi? Qasosga yugurma. Xavfsiz joyda farm qil.
+Ikkinchi: tank orqasida tur. Birinchi bo‘lib kirmagin. Hujum qil, chekin, yana hujum qil.
 
-To‘rtinchi: seni bir zarbada yiqitishsa, raqib hujum turiga mos himoya buyumini tanla.
+Uchinchi: xavfsiz farm. Qayta tirildingmi? Qasosga yugurma. Yaqin va xavfsiz joydan krip yig‘.
 
-Beshinchi: kuchli raqibni jamoa bilan tut. Uning ketma-ket o‘ldirishini to‘xtatsang, shartlar bo‘lsa qo‘shimcha gold ol.
+To‘rtinchi: himoya itemi. Seni bir zarbada yiqitishsa, raqib damage turiga mos himoya buyumini tanla. Immortality yoki Wind of Nature mos vaziyatda yordam beradi.
 
-Uch marta yiqildingmi? Hali tugamadi. Bitta to‘g‘ri jang hammasini o‘zgartiradi. Shoshilma.
+Beshinchi: jamoa bilan qaytar. Eng kuchli raqibni birga tut. Ketma-ket o‘ldirayotgan raqibni yiqit. Shartlar bajarilsa, qo‘shimcha gold olasan.
+
+Uch marta o‘ldingmi? Hali tugamadi. Bitta to‘g‘ri jamoaviy jang hammasini o‘zgartirishi mumkin. Faqat shoshilma.
 
 Rostini ayt, qaysi usulni unutasan? Izohga yoz!
