@@ -170,4 +170,7 @@ async function createSmokeDemo() {
   }
 }
 
-app.listen(PORT, "0.0.0.0", () => {\n  console.log(`Remotion API listening on ${PORT}`);\n  if (process.env.GENERATE_DEMO === "true") void createSmokeDemo();\n});
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Remotion API listening on ${PORT}`);
+  if (process.env.GENERATE_DEMO === "true") void createSmokeDemo();
+});
