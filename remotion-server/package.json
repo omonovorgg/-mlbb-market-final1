@@ -1,0 +1,15 @@
+{
+  "name": "remotion-render-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.326",
+    "@remotion/renderer": "4.0.326",
+    "remotion": "4.0.326",
+    "express": "^4.21.2"
+  }
+}
