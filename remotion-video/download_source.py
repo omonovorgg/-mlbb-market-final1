@@ -48,7 +48,7 @@ def probe(path):
     except Exception:
         return 0.0
 
-def download(url, source_name):
+def download(url, source_name, video_info=None, source_video_id=VIDEO_ID):
     temp = OUT.with_suffix(".download")
     try:
         with session.get(url, stream=True, timeout=(25, 90), allow_redirects=True) as r:
@@ -68,6 +68,17 @@ def download(url, source_name):
         if duration < 120:
             raise RuntimeError(f"video too short or invalid: {duration:.1f}s")
         temp.replace(OUT)
+        source_info = {
+            "video_id": source_video_id,
+            "url": f"https://www.youtube.com/watch?v={source_video_id}",
+            "title": (video_info or {}).get("title") or "Official MLBB esports match VOD",
+            "uploader": (video_info or {}).get("uploader") or (video_info or {}).get("uploaderName") or "MLBB esports",
+            "retrieval_route": source_name,
+            "duration_seconds": round(duration, 2),
+        }
+        (OUT.parent / "source-info.json").write_text(
+            json.dumps(source_info, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         print(f"SOURCE_DOWNLOADED source={source_name} bytes={total} duration={duration:.1f}s")
         return True
     except Exception as e:
@@ -99,7 +110,7 @@ def piped():
                 raise RuntimeError("no combined video/audio stream <=720p")
             stream = usable[0][1]
             print(f"PIPED_STREAM instance={base} title={info.get('title','')} quality={stream.get('quality')}")
-            if download(stream["url"], f"Piped {base}"):
+            if download(stream["url"], f"Piped {base}", info, VIDEO_ID):
                 return True
         except Exception as e:
             print(f"PIPED_API_FAILED instance={base} error={e}", file=sys.stderr)
@@ -130,7 +141,7 @@ def invidious():
                 raise RuntimeError("no combined mp4 stream <=720p")
             stream = usable[0][1]
             print(f"INVIDIOUS_STREAM instance={base} title={info.get('title','')} quality={stream.get('quality')}")
-            if download(stream["url"], f"Invidious {base}"):
+            if download(stream["url"], f"Invidious {base}", info, VIDEO_ID):
                 return True
         except Exception as e:
             print(f"INVIDIOUS_API_FAILED instance={base} error={e}", file=sys.stderr)
@@ -158,6 +169,17 @@ def yt_dlp_fallback():
                     duration = probe(candidate)
                     if duration >= 120:
                         candidate.replace(OUT)
+                        source_info = {
+                            "video_id": video_id,
+                            "url": f"https://www.youtube.com/watch?v={video_id}",
+                            "title": "Official MLBB esports full-match VOD",
+                            "uploader": "MLBB esports",
+                            "retrieval_route": f"yt-dlp:{client}",
+                            "duration_seconds": round(duration, 2),
+                        }
+                        (OUT.parent / "source-info.json").write_text(
+                            json.dumps(source_info, ensure_ascii=False, indent=2), encoding="utf-8"
+                        )
                         print(f"SOURCE_DOWNLOADED source=yt-dlp:{client} duration={duration:.1f}s")
                         return True
                     candidate.unlink(missing_ok=True)
