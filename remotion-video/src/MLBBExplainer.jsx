@@ -75,7 +75,7 @@ const Card = ({children, accent = COLORS.cyan, style = {}}) => (
 
 const VideoPanel = ({file, top = 1570, height = 1080, accent = COLORS.cyan}) => (
   <div style={{position: 'absolute', top, left: 140, width: 1880, height, borderRadius: 48, overflow: 'hidden', border: \`3px solid \${accent}99\`, boxShadow: \`0 0 42px \${accent}2B,0 28px 70px rgba(0,0,0,.55)\`, background: '#01040A'}}>
-    <OffthreadVideo src={staticFile(file)} muted volume={0} style={{width: '100%', height: '100%', objectFit: 'contain', background: '#01040A'}} />
+    <OffthreadVideo src={staticFile(file)} muted volume={0} style={{width: '100%', height: '100%', objectFit: 'contain', background: '#01040A', filter: file === 'scene-01.mp4' ? 'grayscale(1) contrast(1.12) brightness(0.82)' : 'none'}} />
     <div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg,rgba(3,8,18,.12),transparent 25%,transparent 70%,rgba(3,8,18,.28))'}} />
     <div style={{position: 'absolute', top: 22, left: 24, padding: '9px 16px', borderRadius: 14, background: 'rgba(2,8,18,.76)', color: accent, fontSize: 18, fontWeight: 900, letterSpacing: 2}}>HAQIQIY MATCH LAVHASI</div>
   </div>
@@ -99,7 +99,7 @@ const SceneHook = () => {
           <Title size={178} accent={COLORS.cyan} style={{marginTop: 18}}>YO‘QOLDI?</Title>
         </div>
       </div>
-      <VideoPanel file="scene-01.mp4" top={1700} height={1058} />
+      <VideoPanel file="scene-01.mp4" top={1700} height={1058} accent={COLORS.red} />
       <BottomCaption accent={COLORS.gold} top={2920}>U seni eritib yuboryapti, sen esa unga tegolmaysan. Nega?</BottomCaption>
     </Frame>
   );
