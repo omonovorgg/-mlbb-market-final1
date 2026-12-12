@@ -1,13 +1,21 @@
-Bir xil qahramon, bir xil daqiqa. Lekin u seni tez yiqityapti, sen esa unga deyarli zarar yetkaza olmayapsan. Nega?
+Bir xil qahramon, bir xil daqiqa. U seni eritadi, sen esa unga tegolmaysan. Nega?
 
-Ko‘pchilik o‘yin o‘limdan keyin zararingni kamaytiradi, deb o‘ylaydi. Yo‘q. Qahramoningning asosiy zarari o‘lganing uchun avtomatik pasaymaydi. Sen iqtisodda orqada qolgan bo‘lishing mumkin.
+Ko‘pchilik o‘yin o‘lim uchun uroningni pasaytiradi, deb o‘ylaydi. Yo‘q. Asosiy uron avtomatik kamaymaydi. Sen iqtisodda orqada qolding.
 
-Sen qayta tirilishni kutayotganingda, raqib liniyadagi askarlarni va o‘rmondagi maxluqlarni yengib, oltin hamda tajriba yig‘adi. Seni yiqqani uchun ham oltin oladi. Natijada u buyumlarni sendan oldin sotib oladi.
+Sen taymer kutayotganingda, raqib minion va jungle farm qiladi. Seni yiqqani uchun ham gold oladi. Natijada itemlarni sendan oldin yig‘adi.
 
-Unda uchta kuchli buyum, senda ikkita. Uning darajasi ham balandroq. Zarar farqining sababi shu: kam oltin, kechikkan buyum va ketma-ket yutqazilgan jang.
+Unda uchta item, senda ikkita. Darajasi balandroq. Kam gold — kechikkan item — kam damage.
 
-Endi bu aylanani sindiramiz. Birinchi: xaritaga tez-tez qara. Raqib ko‘rinmay qolsa, yolg‘iz yurmagin. Ikkinchi: tank ortida tur. Jangni birinchi bo‘lib boshlama. Hujum qil, chekin, yana hujum qil. Uchinchi: qayta tirildingmi? Qasos olishga yugurma. Xavfsiz joyda yaqin askar to‘lqinini yig‘. To‘rtinchi: seni bir zarbada yiqitishyaptimi? Raqib hujum turiga mos himoya buyumini ol. Kerakli vaziyatda to‘g‘ri tanlangan himoya buyumi jon saqlashga yordam beradi. Beshinchi: eng kuchli raqibni jamoa bo‘lib nishonga ol. Ketma-ket o‘ldirayotgan raqibni yiqitsang, shartlar bajarilganda qo‘shimcha mukofot olishing mumkin.
+Endi qaytishning besh usuli. Birinchi: xaritaga tez-tez qara. Raqib ko‘rinmasa, yolg‘iz yurmagin.
 
-Uch marta yiqildingmi? Hali tugamadi. Bitta to‘g‘ri jamoaviy jang hammasini o‘zgartirishi mumkin. Shoshilma.
+Ikkinchi: tank ortida tur. Birinchi bo‘lib kirmagin. Hujum qil, chekin, yana hujum qil.
+
+Uchinchi: qayta tirildingmi? Qasosga yugurma. Xavfsiz joyda farm qil.
+
+To‘rtinchi: seni bir zarbada yiqitishsa, raqib hujum turiga mos himoya buyumini tanla.
+
+Beshinchi: kuchli raqibni jamoa bilan tut. Uning ketma-ket o‘ldirishini to‘xtatsang, shartlar bo‘lsa qo‘shimcha gold ol.
+
+Uch marta yiqildingmi? Hali tugamadi. Bitta to‘g‘ri jang hammasini o‘zgartiradi. Shoshilma.
 
 Rostini ayt, qaysi usulni unutasan? Izohga yoz!
