@@ -134,9 +134,11 @@ async function createSmokeDemo() {
   } catch {}
   if (rendering) return;
   rendering = true;
+  console.log("SMOKE_RENDER_START");
   try {
     await fs.mkdir(OUT, { recursive: true });
     const serveUrl = await (serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx") }));
+    console.log("SMOKE_BUNDLE_READY");
     const inputProps = {
       title: "REMOTION IS WORKING",
       subtitle: "1080 x 1920  |  MP4 RENDER TEST",
@@ -150,6 +152,8 @@ async function createSmokeDemo() {
       browserExecutable: BROWSER,
       chromiumOptions
     });
+    console.log("SMOKE_COMPOSITION_READY");
+    console.log("SMOKE_RENDER_MEDIA_START");
     await renderMedia({
       composition: { ...composition, width: 1080, height: 1920, fps: 30, durationInFrames: 90 },
       serveUrl,
@@ -172,5 +176,6 @@ async function createSmokeDemo() {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Remotion API listening on ${PORT}`);
-  if (process.env.GENERATE_DEMO === "true") void createSmokeDemo();
+  console.log("GENERATE_DEMO: startup render is enabled");
+  void createSmokeDemo();
 });
