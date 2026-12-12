@@ -44,14 +44,18 @@ if len(sources) < 4:
     raise RuntimeError(f"Need 4 or more usable real gameplay clips; found {len(sources)}.")
 
 # Scene-to-source priorities. Tip scene is deliberately cut as a short montage.
+# Use only verified landscape gameplay sources:
+# index 1 = @aldi.starlla.12 (1920x1080 gameplay)
+# index 4 = @tatsuyamlbb (1280x720 gameplay)
+# index 7 = @mlbbttofficial (1920x1080 gameplay tutorial with small overlay)
 scene_orders = [
-    [0, 4, 3],
-    [4, 3, 0],
-    [0, 6, 7],
-    [4, 3, 7],
-    [0, 3, 4, 6, 7],
-    [3, 4, 0, 6],
-    [4, 0, 3],
+    [1, 4],
+    [4, 1],
+    [1, 4, 7],
+    [4, 1, 7],
+    [1, 4, 7],
+    [1, 4, 7],
+    [4, 1, 7],
 ]
 cursors = {i: 0.0 for i in range(len(sources))}
 used_sources = {i: [] for i in range(len(DURATIONS))}
