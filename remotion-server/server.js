@@ -137,7 +137,7 @@ async function createSmokeDemo() {
   console.log("SMOKE_RENDER_START");
   try {
     await fs.mkdir(OUT, { recursive: true });
-    const serveUrl = await (serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx") }));
+    const serveUrl = await (serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx"), onProgress: (progress) => console.log("WEBPACK_BUNDLE_PROGRESS", progress) }));
     console.log("SMOKE_BUNDLE_READY");
     const inputProps = {
       title: "REMOTION IS WORKING",
