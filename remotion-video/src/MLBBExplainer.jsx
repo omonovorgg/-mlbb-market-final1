@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   AbsoluteFill,
-  Audio as RemotionAudio,
   OffthreadVideo,
   Sequence,
   interpolate,
@@ -163,7 +162,7 @@ const SceneFarm = () => {
 };
 
 const ItemSlot = ({number, active, accent}) => (
-  <div style={{width: 150, height: 150, borderRadius: 30, border: \`3px solid \${active ? accent : '#42516A'}\`, background: active ? \`linear-gradient(145deg,\${accent}33,#0A1426)\` : 'rgba(255,255,255,.035)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: active ? \`0 0 30px \${accent}30\` : 'none'}}>
+  <div style={{position: 'relative', width: 150, height: 150, borderRadius: 30, border: \`3px solid \${active ? accent : '#42516A'}\`, background: active ? \`linear-gradient(145deg,\${accent}33,#0A1426)\` : 'rgba(255,255,255,.035)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: active ? \`0 0 30px \${accent}30\` : 'none'}}>
     <div style={{width: 54, height: 54, border: \`5px solid \${active ? accent : '#52647A'}\`, borderRadius: 17, transform: 'rotate(45deg)', opacity: active ? 1 : 0.4}} />
     <div style={{position: 'absolute', marginTop: 108, fontSize: 22, fontWeight: 900, color: active ? accent : '#708098'}}>{number}</div>
   </div>
