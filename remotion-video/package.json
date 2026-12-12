@@ -1,0 +1,14 @@
+{
+  "name": "mlbb-explainer-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "render": "remotion render src/index.jsx MLBBExplainer out/MLBB_Explainer_4K.mp4 --codec=h264 --crf=19 --pixel-format=yuv420p --concurrency=2"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.544",
+    "remotion": "4.0.544",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  }
+}
