@@ -31,6 +31,25 @@ app.get("/", (_req, res) => res.json({
 app.get("/health", (_req, res) => res.json({ ok: true, service: "remotion-render-server" }));
 app.get("/status", (_req, res) => res.json({ ok: true, rendering, renderer: "Remotion 4" }));
 
+app.get("/demo-status", async (_req, res) => {
+  try {
+    const file = path.join(OUT, "remotion-smoke-demo.mp4");
+    const stat = await fs.stat(file);
+    return res.json({ ok: true, ready: stat.size > 10000, file: "/demo.mp4", bytes: stat.size });
+  } catch {
+    return res.status(202).json({ ok: true, ready: false, rendering, message: "Smoke render is not ready yet" });
+  }
+});
+app.get("/demo.mp4", async (_req, res) => {
+  const file = path.join(OUT, "remotion-smoke-demo.mp4");
+  try {
+    await fs.access(file);
+    return res.type("mp4").sendFile(file);
+  } catch {
+    return res.status(404).json({ ok: false, error: "Demo render is not ready yet" });
+  }
+});
+
 app.post("/render", async (req, res) => {
   const authorization = req.get("authorization") || "";
   const receivedToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -106,4 +125,49 @@ app.post("/render", async (req, res) => {
   }
 });
 
-app.listen(PORT, "0.0.0.0", () => console.log(`Remotion API listening on ${PORT}`));
+async function createSmokeDemo() {
+  const outputLocation = path.join(OUT, "remotion-smoke-demo.mp4");
+  try {
+    await fs.access(outputLocation);
+    console.log("SMOKE_RENDER_ALREADY_PRESENT");
+    return;
+  } catch {}
+  if (rendering) return;
+  rendering = true;
+  try {
+    await fs.mkdir(OUT, { recursive: true });
+    const serveUrl = await (serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx") }));
+    const inputProps = {
+      title: "REMOTION IS WORKING",
+      subtitle: "1080 x 1920  |  MP4 RENDER TEST",
+      background: "#101827"
+    };
+    const chromiumOptions = { flags: { "no-sandbox": true, "disable-setuid-sandbox": true } };
+    const composition = await selectComposition({
+      serveUrl,
+      id: "Main",
+      inputProps,
+      browserExecutable: BROWSER,
+      chromiumOptions
+    });
+    await renderMedia({
+      composition: { ...composition, width: 1080, height: 1920, fps: 30, durationInFrames: 90 },
+      serveUrl,
+      codec: "h264",
+      outputLocation,
+      inputProps,
+      browserExecutable: BROWSER,
+      chromiumOptions,
+      logLevel: "info"
+    });
+    const stat = await fs.stat(outputLocation);
+    console.log("SMOKE_RENDER_OK", JSON.stringify({ bytes: stat.size, width: 1080, height: 1920, fps: 30, frames: 90 }));
+  } catch (error) {
+    console.error("SMOKE_RENDER_FAILED", error);
+    await fs.rm(outputLocation, { force: true }).catch(() => {});
+  } finally {
+    rendering = false;
+  }
+}
+
+app.listen(PORT, "0.0.0.0", () => {\n  console.log(`Remotion API listening on ${PORT}`);\n  if (process.env.GENERATE_DEMO === "true") void createSmokeDemo();\n});
