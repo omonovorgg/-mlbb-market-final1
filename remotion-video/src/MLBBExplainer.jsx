@@ -30,7 +30,7 @@ const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'};
 const fadeUp = (frame, fps = FPS, delay = 0) => {
   const local = Math.max(0, frame - delay);
   const s = spring({frame: local, fps, config: {damping: 18, stiffness: 105, mass: 0.7}});
-  return {opacity: interpolate(local, [0, 9], [0, 1], clamp), transform: \`translateY(\${interpolate(s, [0, 1], [56, 0])}px)\`};
+  return {opacity: interpolate(local, [0, 9], [0, 1], clamp), transform: `translateY(${interpolate(s, [0, 1], [56, 0])}px)`};
 };
 
 const Frame = ({children, accent = COLORS.cyan, chapter = '', number = ''}) => {
@@ -40,17 +40,17 @@ const Frame = ({children, accent = COLORS.cyan, chapter = '', number = ''}) => {
   return (
     <AbsoluteFill style={{background: 'radial-gradient(ellipse at 13% 18%, rgba(0,155,218,.20), transparent 32%), radial-gradient(ellipse at 88% 82%, rgba(113,62,196,.17), transparent 35%), linear-gradient(150deg,#050A17 0%,#071326 55%,#030812 100%)', color: COLORS.white, fontFamily: 'Arial, sans-serif', overflow: 'hidden'}}>
       <AbsoluteFill style={{opacity: 0.22, backgroundImage: 'linear-gradient(rgba(70,130,180,.15) 1px, transparent 1px),linear-gradient(90deg,rgba(70,130,180,.15) 1px,transparent 1px)', backgroundSize: '84px 84px'}} />
-      <div style={{position: 'absolute', left: scanX, top: 0, width: 3, height: 3840, background: \`linear-gradient(180deg, transparent, \${accent}88, transparent)\`, filter: 'blur(2px)', opacity: 0.55}} />
-      <div style={{position: 'absolute', inset: 38, border: \`2px solid \${accent}44\`, borderRadius: 46, pointerEvents: 'none'}} />
+      <div style={{position: 'absolute', left: scanX, top: 0, width: 3, height: 3840, background: `linear-gradient(180deg, transparent, ${accent}88, transparent)`, filter: 'blur(2px)', opacity: 0.55}} />
+      <div style={{position: 'absolute', inset: 38, border: `2px solid ${accent}44`, borderRadius: 46, pointerEvents: 'none'}} />
       <div style={{position: 'absolute', top: 128, left: 150, right: 150, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
         <div style={{display: 'flex', alignItems: 'center', gap: 18}}>
-          <div style={{width: 18, height: 18, borderRadius: 6, background: accent, boxShadow: \`0 0 22px \${accent}\`}} />
+          <div style={{width: 18, height: 18, borderRadius: 6, background: accent, boxShadow: `0 0 22px ${accent}`}} />
           <div style={{fontSize: 26, letterSpacing: 4, color: '#B7C9DE', fontWeight: 800}}>MLBB / SMART COMEBACK</div>
         </div>
         <div style={{fontSize: 24, fontWeight: 800, letterSpacing: 3, color: accent}}>{number} {chapter}</div>
       </div>
       <div style={{position: 'absolute', top: 202, left: 150, right: 150, height: 7, borderRadius: 8, background: 'rgba(255,255,255,.10)', overflow: 'hidden'}}>
-        <div style={{height: '100%', width: \`\${Math.max(3, 100 * f / durationInFrames)}%\`, background: \`linear-gradient(90deg,\${COLORS.cyan},\${COLORS.purple},\${COLORS.gold})\`, boxShadow: '0 0 18px rgba(49,233,255,.7)'}} />
+        <div style={{height: '100%', width: `${Math.max(3, 100 * f / durationInFrames)}%`, background: `linear-gradient(90deg,${COLORS.cyan},${COLORS.purple},${COLORS.gold})`, boxShadow: '0 0 18px rgba(49,233,255,.7)'}} />
       </div>
       {children}
       <div style={{position: 'absolute', bottom: 90, left: 150, right: 150, display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#7F93AE', fontSize: 18, letterSpacing: 2, fontWeight: 700}}>
@@ -66,15 +66,15 @@ const Title = ({children, size = 108, accent = COLORS.white, align = 'center', s
 );
 
 const Tag = ({children, accent = COLORS.cyan, style = {}}) => (
-  <div style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '14px 28px', borderRadius: 999, border: \`2px solid \${accent}88\`, background: \`\${accent}18\`, color: accent, fontSize: 24, fontWeight: 900, letterSpacing: 3, ...style}}>{children}</div>
+  <div style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '14px 28px', borderRadius: 999, border: `2px solid ${accent}88`, background: `${accent}18`, color: accent, fontSize: 24, fontWeight: 900, letterSpacing: 3, ...style}}>{children}</div>
 );
 
 const Card = ({children, accent = COLORS.cyan, style = {}}) => (
-  <div style={{background: 'linear-gradient(145deg,rgba(13,29,53,.96),rgba(5,12,27,.96))', border: \`2px solid \${accent}66\`, borderRadius: 42, boxShadow: \`0 22px 65px rgba(0,0,0,.36),0 0 32px \${accent}18,inset 0 0 35px rgba(255,255,255,.025)\`, ...style}}>{children}</div>
+  <div style={{background: 'linear-gradient(145deg,rgba(13,29,53,.96),rgba(5,12,27,.96))', border: `2px solid ${accent}66`, borderRadius: 42, boxShadow: `0 22px 65px rgba(0,0,0,.36),0 0 32px ${accent}18,inset 0 0 35px rgba(255,255,255,.025)`, ...style}}>{children}</div>
 );
 
 const VideoPanel = ({file, top = 1570, height = 1080, accent = COLORS.cyan}) => (
-  <div style={{position: 'absolute', top, left: 140, width: 1880, height, borderRadius: 48, overflow: 'hidden', border: \`3px solid \${accent}99\`, boxShadow: \`0 0 42px \${accent}2B,0 28px 70px rgba(0,0,0,.55)\`, background: '#01040A'}}>
+  <div style={{position: 'absolute', top, left: 140, width: 1880, height, borderRadius: 48, overflow: 'hidden', border: `3px solid ${accent}99`, boxShadow: `0 0 42px ${accent}2B,0 28px 70px rgba(0,0,0,.55)`, background: '#01040A'}}>
     <OffthreadVideo src={staticFile(file)} muted volume={0} style={{width: '100%', height: '100%', objectFit: 'contain', background: '#01040A', filter: file === 'scene-01.mp4' ? 'grayscale(1) contrast(1.12) brightness(0.82)' : 'none'}} />
     <div style={{position: 'absolute', inset: 0, background: 'linear-gradient(180deg,rgba(3,8,18,.12),transparent 25%,transparent 70%,rgba(3,8,18,.28))'}} />
     <div style={{position: 'absolute', top: 22, left: 24, padding: '9px 16px', borderRadius: 14, background: 'rgba(2,8,18,.76)', color: accent, fontSize: 18, fontWeight: 900, letterSpacing: 2}}>HAQIQIY MATCH LAVHASI</div>
@@ -145,7 +145,7 @@ const SceneFarm = () => {
       <div style={{position: 'absolute', top: 930, left: 0, right: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 68}}>
         <Card accent={COLORS.red} style={{width: 620, height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column'}}>
           <div style={{fontSize: 28, color: COLORS.red, fontWeight: 900, letterSpacing: 4}}>SEN</div>
-          <div style={{fontSize: 118, fontWeight: 950, transform: \`scale(\${pulse})\`}}>{String(count).padStart(2,'0')}s</div>
+          <div style={{fontSize: 118, fontWeight: 950, transform: `scale(${pulse})`}}>{String(count).padStart(2,'0')}s</div>
           <div style={{fontSize: 28, color: COLORS.muted}}>qayta tirilishni kutyapsan</div>
         </Card>
         <div style={{fontSize: 78, color: COLORS.gold, fontWeight: 950}}>VS</div>
@@ -162,8 +162,8 @@ const SceneFarm = () => {
 };
 
 const ItemSlot = ({number, active, accent}) => (
-  <div style={{position: 'relative', width: 150, height: 150, borderRadius: 30, border: \`3px solid \${active ? accent : '#42516A'}\`, background: active ? \`linear-gradient(145deg,\${accent}33,#0A1426)\` : 'rgba(255,255,255,.035)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: active ? \`0 0 30px \${accent}30\` : 'none'}}>
-    <div style={{width: 54, height: 54, border: \`5px solid \${active ? accent : '#52647A'}\`, borderRadius: 17, transform: 'rotate(45deg)', opacity: active ? 1 : 0.4}} />
+  <div style={{position: 'relative', width: 150, height: 150, borderRadius: 30, border: `3px solid ${active ? accent : '#42516A'}`, background: active ? `linear-gradient(145deg,${accent}33,#0A1426)` : 'rgba(255,255,255,.035)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: active ? `0 0 30px ${accent}30` : 'none'}}>
+    <div style={{width: 54, height: 54, border: `5px solid ${active ? accent : '#52647A'}`, borderRadius: 17, transform: 'rotate(45deg)', opacity: active ? 1 : 0.4}} />
     <div style={{position: 'absolute', marginTop: 108, fontSize: 22, fontWeight: 900, color: active ? accent : '#708098'}}>{number}</div>
   </div>
 );
@@ -263,7 +263,7 @@ const SceneOutro = () => {
         <Title size={150} accent={COLORS.cyan} style={{marginTop: 22}}>UNUTASAN?</Title>
       </div>
       <VideoPanel file="scene-07.mp4" top={1430} height={1040} accent={COLORS.cyan}/>
-      <Card accent={COLORS.gold} style={{position: 'absolute', top: 2660, left: 220, right: 220, padding: '70px 60px', textAlign: 'center', transform: \`scale(\${interpolate(s,[0,1],[0.92,1])})\`}}>
+      <Card accent={COLORS.gold} style={{position: 'absolute', top: 2660, left: 220, right: 220, padding: '70px 60px', textAlign: 'center', transform: `scale(${interpolate(s,[0,1],[0.92,1])})`}}>
         <div style={{fontSize: 82, color: COLORS.gold, fontWeight: 950, letterSpacing: 2}}>IZOHGA YOZ!</div>
         <div style={{fontSize: 40, color: COLORS.muted, marginTop: 30}}>XARITA • FARM • JAMOA • HIMOYA</div>
       </Card>
