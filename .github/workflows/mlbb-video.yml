@@ -44,13 +44,10 @@ jobs:
       - name: Install free media tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install yt-dlp edge-tts numpy pillow
+          python -m pip install yt-dlp edge-tts numpy pillow requests
 
-      - name: Download official MLBB match footage
-        working-directory: remotion-video
-        run: |
-          mkdir -p public
-          yt-dlp --no-playlist --force-ipv4 --extractor-args "youtube:player_client=android,web" --format "best[height<=720][ext=mp4]/best[height<=720]" --merge-output-format mp4 --retries 5 --fragment-retries 5 --output "public/source-match.%(ext)s" "https://www.youtube.com/watch?v=C7WFDFT-f2Y"
+      - name: Download official MLBB match footage through public mirrors
+        run: python remotion-video/download_source.py
 
       - name: Cut seven gameplay scenes and create original sound bed
         run: python remotion-video/prepare_assets.py
