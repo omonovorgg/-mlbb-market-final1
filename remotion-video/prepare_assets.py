@@ -1,53 +1,137 @@
 #!/usr/bin/env python3
-import json, math, pathlib, subprocess, wave
+import json, pathlib, subprocess, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
-PUBLIC.mkdir(parents=True, exist_ok=True)
-SOURCE = PUBLIC / "source-match.mp4"
+CLIPS = PUBLIC / "creator-clips"
 DURATIONS = [5, 10, 13, 10, 24, 10, 6]
-FRACTIONS = [0.14, 0.23, 0.34, 0.46, 0.59, 0.73, 0.86]
+FPS = 30
 
 def run(cmd):
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if p.returncode:
         raise RuntimeError("Command failed:\n" + " ".join(map(str, cmd)) + "\n" + p.stderr[-4000:])
 
-def get_duration(path):
+def probe(path):
     raw = subprocess.check_output([
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", str(path)
-    ], text=True).strip()
-    return float(raw)
+        "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)
+    ], text=True)
+    data = json.loads(raw)
+    video = next((s for s in data["streams"] if s.get("codec_type") == "video"), None)
+    if not video:
+        raise RuntimeError(f"No video stream in {path}")
+    return {
+        "duration": float(data["format"]["duration"]),
+        "width": int(video["width"]),
+        "height": int(video["height"]),
+    }
 
-if not SOURCE.exists():
-    candidates = sorted(PUBLIC.glob("source-match.*"))
-    if not candidates:
-        raise FileNotFoundError("Official MLBB match video did not download.")
-    SOURCE = candidates[0]
+source_report_path = PUBLIC / "source-info.json"
+if not source_report_path.exists():
+    raise FileNotFoundError("TikWM source report missing.")
+source_report = json.loads(source_report_path.read_text(encoding="utf-8"))
+sources = []
+for item in source_report.get("sources", []):
+    path = PUBLIC / item["local_file"]
+    if path.exists():
+        meta = probe(path)
+        if meta["duration"] >= 5:
+            sources.append({**item, **meta, "path": path})
 
-source_duration = get_duration(SOURCE)
-if source_duration < 120:
-    raise RuntimeError(f"Source video is unexpectedly short: {source_duration:.1f}s")
+if len(sources) < 4:
+    raise RuntimeError(f"Need 4 or more usable real gameplay clips; found {len(sources)}.")
 
-for i, (clip_duration, fraction) in enumerate(zip(DURATIONS, FRACTIONS), start=1):
-    start = min(source_duration - clip_duration - 1, max(0, source_duration * fraction))
-    out = PUBLIC / f"scene-{i:02d}.mp4"
-    run([
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-i", str(SOURCE), "-ss", f"{start:.3f}", "-t", str(clip_duration),
-        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1",
-        "-r", "30", "-an", "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "23", "-pix_fmt", "yuv420p", str(out)
-    ])
-    actual = get_duration(out)
-    if actual < clip_duration - 0.15:
-        raise RuntimeError(f"Scene {i} clip too short: {actual:.2f}s, expected {clip_duration}s")
-    print(f"CLIP_OK scene={i} start={start:.1f}s duration={actual:.2f}s")
+# Scene-to-source priorities. Tip scene is deliberately cut as a short montage.
+scene_orders = [
+    [0, 2, 4],
+    [2, 1, 0],
+    [0, 3, 1],
+    [4, 5, 7, 1],
+    list(range(len(sources))),
+    [2, 3, 4, 0],
+    [1, 5, 6, 2],
+]
+cursors = {i: 0.0 for i in range(len(sources))}
+used_sources = {i: [] for i in range(len(DURATIONS))}
 
-# Original low-level electronic bed plus transition sweeps and opening heartbeat.
+def make_segment(source, source_index, scene_index, segment_index, start, seconds):
+    meta = source
+    inp = meta["path"]
+    out = PUBLIC / f"_scene{scene_index+1:02d}_part{segment_index+1:02d}.mp4"
+    if meta["width"] > meta["height"] * 1.15:
+        vf = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,fps=30"
+        run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}",
+             "-i", str(inp), "-t", f"{seconds:.3f}", "-vf", vf, "-an",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+             "-pix_fmt", "yuv420p", str(out)])
+    else:
+        fc = (
+            "[0:v]split=2[bg][fg];"
+            "[bg]scale=1280:720:force_original_aspect_ratio=increase,"
+            "crop=1280:720,boxblur=24:10,eq=brightness=-0.34:saturation=0.72[bg2];"
+            "[fg]scale=720:720:force_original_aspect_ratio=decrease[fg2];"
+            "[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=30[out]"
+        )
+        run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}",
+             "-i", str(inp), "-t", f"{seconds:.3f}", "-filter_complex", fc,
+             "-map", "[out]", "-an", "-c:v", "libx264", "-preset", "veryfast",
+             "-crf", "22", "-pix_fmt", "yuv420p", str(out)])
+    return out
+
+for scene_index, target in enumerate(DURATIONS):
+    order = scene_orders[scene_index]
+    if not order:
+        order = list(range(len(sources)))
+    parts = []
+    remaining = float(target)
+    segment_index = 0
+    order_index = 0
+    # Scene 5 rotates through short excerpts so the advice cards have changing gameplay.
+    max_part = 4.8 if scene_index == 4 else float(target)
+    attempts = 0
+    while remaining > 0.05 and attempts < 80:
+        source_index = order[order_index % len(order)] % len(sources)
+        order_index += 1
+        attempts += 1
+        src = sources[source_index]
+        duration = src["duration"]
+        start = cursors.get(source_index, 0.0)
+        if duration - start < 1.5:
+            start = 0.0
+        available = duration - start - 0.12
+        if available < 1.0:
+            start = 0.0
+            available = duration - 0.12
+        take = min(remaining, max_part, available)
+        if take < 0.8:
+            continue
+        out = make_segment(src, source_index, scene_index, segment_index, start, take)
+        parts.append(out)
+        used_sources[scene_index].append(src["creator"])
+        cursors[source_index] = start + take + 0.25
+        remaining -= take
+        segment_index += 1
+
+    if remaining > 0.05 or not parts:
+        raise RuntimeError(f"Could not fill scene {scene_index+1}; {remaining:.2f}s missing.")
+    concat_file = PUBLIC / f"_scene{scene_index+1:02d}_concat.txt"
+    concat_file.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")
+    out = PUBLIC / f"scene-{scene_index+1:02d}.mp4"
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "concat", "-safe", "0", "-i", str(concat_file),
+         "-t", str(target), "-an", "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)])
+    actual = probe(out)["duration"]
+    if actual < target - 0.15:
+        raise RuntimeError(f"Scene {scene_index+1} short: {actual:.2f}s, expected {target}s")
+    print(f"CLIP_OK scene={scene_index+1} duration={actual:.2f}s sources={','.join(sorted(set(used_sources[scene_index])))}")
+    for p in parts:
+        p.unlink(missing_ok=True)
+    concat_file.unlink(missing_ok=True)
+
+# Original electronic ambient bed, heartbeat and chapter transition sweeps.
 sr = 44100
 duration = 78.0
 n = int(sr * duration)
@@ -61,7 +145,6 @@ pad = (
 ) * (0.68 + 0.32 * lfo)
 audio = pad.astype(np.float32)
 
-# Soft heartbeat in the opening hook.
 for start in [0.35, 0.70, 1.65, 2.00, 3.10, 3.45, 4.35, 4.70]:
     length = int(0.20 * sr)
     ix = np.arange(length, dtype=np.float32)
@@ -70,7 +153,6 @@ for start in [0.35, 0.70, 1.65, 2.00, 3.10, 3.45, 4.35, 4.70]:
     a = int(start * sr)
     audio[a:a+length] += thump[:max(0, min(length, n-a))]
 
-# Original airy transition sweeps at chapter changes.
 for start in [5, 15, 28, 38, 62, 72]:
     length = int(0.72 * sr)
     ix = np.arange(length, dtype=np.float32)
@@ -91,18 +173,16 @@ with wave.open(str(PUBLIC / "music.wav"), "wb") as wf:
     wf.setframerate(sr)
     wf.writeframes(pcm.tobytes())
 
-# Contact sheet for audit: representative frame from each extracted source clip.
+# Scene contact sheet for quality audit.
 thumbs = []
-for i, d in enumerate(DURATIONS, start=1):
+for i in range(1, 8):
     clip = PUBLIC / f"scene-{i:02d}.mp4"
     frame = PUBLIC / f"thumb-{i:02d}.jpg"
     run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "1",
          "-i", str(clip), "-frames:v", "1", "-vf", "scale=480:270", str(frame)])
-    from PIL import Image
-    img = Image.open(frame).convert("RGB")
-    thumbs.append(img)
+    thumbs.append(Image.open(frame).convert("RGB"))
 
-sheet = Image.new("RGB", (480 * 2, 300 * 4), (5, 10, 23))
+sheet = Image.new("RGB", (960, 1200), (5, 10, 23))
 draw = ImageDraw.Draw(sheet)
 try:
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
@@ -116,25 +196,22 @@ for i, img in enumerate(thumbs):
     draw.text((x+14, y+276), f"SCENE {i+1}  |  {DURATIONS[i]}s", font=font, fill=(70, 225, 255))
 sheet.save(PUBLIC / "source-contact-sheet.jpg", quality=90)
 
-source_info_path = PUBLIC / "source-info.json"
-source_info = json.loads(source_info_path.read_text(encoding="utf-8")) if source_info_path.exists() else {
-    "video_id": "C7WFDFT-f2Y",
-    "url": "https://www.youtube.com/watch?v=C7WFDFT-f2Y",
-    "title": "Mobile Legends: Bang Bang Official — Aspirants Unite",
-    "uploader": "Mobile Legends: Bang Bang Official",
-}
-
+source_credits = [
+    {
+        "creator": s["creator"],
+        "title": s.get("title", ""),
+        "url": s["url"],
+        "duration_seconds": s.get("duration_seconds"),
+    }
+    for s in sources
+]
 metadata = {
-    "source": source_info.get("title") or "Official MLBB esports match VOD",
-    "source_channel": source_info.get("uploader") or "MLBB esports",
-    "source_url": source_info.get("url") or "https://www.youtube.com/watch?v=C7WFDFT-f2Y",
-    "retrieval_route": source_info.get("retrieval_route", "manual"),
-    "source_video_id": source_info.get("video_id", "C7WFDFT-f2Y"),
-    "source_duration_seconds": round(source_duration, 2),
+    "sources": source_credits,
     "scene_durations_seconds": DURATIONS,
-    "scene_source_fractions": FRACTIONS,
+    "scene_source_creators": {str(i+1): sorted(set(names)) for i, names in enumerate(used_sources)},
     "video": {"width": 2160, "height": 3840, "fps": 30, "duration_seconds": 78},
-    "audio": {"voice": "uz-UZ-SardorNeural", "music": "original synthesized ambience"}
+    "audio": {"voice": "uz-UZ-SardorNeural", "original_music": True, "source_audio_muted": True},
+    "note": "Creator-generated source video excerpts; attribution included. Permission for reuse is not verified.",
 }
 (PUBLIC / "asset-report.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
 print("ASSETS_READY", json.dumps(metadata, ensure_ascii=False))
