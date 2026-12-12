@@ -51,11 +51,11 @@ if len(sources) < 4:
 scene_orders = [
     [1, 4],
     [4, 1],
-    [1, 4, 7],
-    [4, 1, 7],
-    [1, 4, 7],
-    [1, 4, 7],
-    [4, 1, 7],
+    [1, 4],
+    [4, 1],
+    [1, 4],
+    [1, 4],
+    [4, 1],
 ]
 cursors = {i: 0.0 for i in range(len(sources))}
 used_sources = {i: [] for i in range(len(DURATIONS))}
