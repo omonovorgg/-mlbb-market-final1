@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { timingSafeEqual } from "node:crypto";
-import { bundle } from "@remotion/bundler";
 import { selectComposition, renderMedia } from "@remotion/renderer";
 
 const app = express();
@@ -13,7 +12,7 @@ const PORT = Number(process.env.PORT || 10000);
 const OUT = process.env.RENDER_DIR || os.tmpdir();
 const BROWSER = process.env.PUPPETEER_EXECUTABLE_PATH || "/usr/bin/chromium";
 const API_TOKEN = process.env.RENDER_API_TOKEN || "";
-let serveUrlPromise;
+const SERVE_URL = path.join(process.cwd(), "build");
 let rendering = false;
 
 const tokenMatches = (received) => {
@@ -89,8 +88,7 @@ app.post("/render", async (req, res) => {
 
   try {
     await fs.mkdir(OUT, { recursive: true });
-    serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx"), onProgress: (progress) => console.log("WEBPACK_BUNDLE_PROGRESS", progress) });
-    const serveUrl = await serveUrlPromise;
+    const serveUrl = SERVE_URL;
 
     const composition = await selectComposition({
       serveUrl,
@@ -137,7 +135,7 @@ async function createSmokeDemo() {
   console.log("SMOKE_RENDER_START");
   try {
     await fs.mkdir(OUT, { recursive: true });
-    const serveUrl = await (serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx"), onProgress: (progress) => console.log("WEBPACK_BUNDLE_PROGRESS", progress) }));
+    const serveUrl = SERVE_URL;
     console.log("SMOKE_BUNDLE_READY");
     const inputProps = {
       title: "REMOTION IS WORKING",
