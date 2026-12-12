@@ -45,13 +45,13 @@ if len(sources) < 4:
 
 # Scene-to-source priorities. Tip scene is deliberately cut as a short montage.
 scene_orders = [
-    [0, 2, 4],
-    [2, 1, 0],
-    [0, 3, 1],
-    [4, 5, 7, 1],
-    list(range(len(sources))),
-    [2, 3, 4, 0],
-    [1, 5, 6, 2],
+    [0, 4, 3],
+    [4, 3, 0],
+    [0, 6, 7],
+    [4, 3, 7],
+    [0, 3, 4, 6, 7],
+    [3, 4, 0, 6],
+    [4, 0, 3],
 ]
 cursors = {i: 0.0 for i in range(len(sources))}
 used_sources = {i: [] for i in range(len(DURATIONS))}
