@@ -49,15 +49,16 @@ if len(sources) < 4:
 # index 4 = @tatsuyamlbb (1280x720 gameplay)
 # index 7 = @mlbbttofficial (1920x1080 gameplay tutorial with small overlay)
 scene_orders = [
-    [1, 4],
-    [4, 1],
-    [1, 4],
-    [4, 1],
-    [1, 4],
-    [1, 4],
-    [4, 1],
+    [1],  # hook: clean landscape gameplay, after the creator intro
+    [4],  # death/economy comparison
+    [1],  # safe farming
+    [4],  # item/economy difference
+    [1],  # five advice cards: uninterrupted landscape gameplay
+    [4],  # comeback team fight
+    [4],  # final CTA gameplay
 ]
 cursors = {i: 0.0 for i in range(len(sources))}
+cursors[1] = 20.0  # Skip @aldi's black/chat intro; begin at real match gameplay
 used_sources = {i: [] for i in range(len(DURATIONS))}
 
 def make_segment(source, source_index, scene_index, segment_index, start, seconds):
