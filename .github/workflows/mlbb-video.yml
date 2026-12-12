@@ -54,7 +54,7 @@ jobs:
 
       - name: Generate Uzbek male voice at zero ElevenLabs credits
         run: |
-          edge-tts --voice uz-UZ-SardorNeural --rate=0% --file remotion-video/narration.txt --write-media remotion-video/public/voice.mp3
+          edge-tts --voice uz-UZ-SardorNeural --rate=+0% --file remotion-video/narration.txt --write-media remotion-video/public/voice.mp3
 
       - name: Install Remotion
         run: npm install --no-audit --no-fund --prefix remotion-video
