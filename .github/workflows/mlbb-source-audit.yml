@@ -1,0 +1,41 @@
+name: MLBB source audit
+
+on:
+  push:
+    branches:
+      - mlbb-video-build
+    paths:
+      - 'remotion-video/audit_sources.py'
+      - '.github/workflows/mlbb-source-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install FFmpeg and source tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install requests pillow
+      - name: Download candidate MLBB gameplay clips
+        run: python remotion-video/download_tiktok_assets.py
+      - name: Audit actual video frames and dimensions
+        run: python remotion-video/audit_sources.py
+      - name: Upload source catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlbb-source-catalog
+          path: |
+            remotion-video/public/all-source-catalog.jpg
+            remotion-video/public/all-source-catalog.json
+            remotion-video/public/source-info.json
+          retention-days: 7
