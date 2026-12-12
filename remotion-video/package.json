@@ -9,6 +9,7 @@
     "@remotion/cli": "4.0.544",
     "remotion": "4.0.544",
     "react": "19.0.0",
-    "react-dom": "19.0.0"
+    "react-dom": "19.0.0",
+    "@remotion/media": "4.0.544"
   }
 }
