@@ -89,7 +89,7 @@ app.post("/render", async (req, res) => {
 
   try {
     await fs.mkdir(OUT, { recursive: true });
-    serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx") });
+    serveUrlPromise ||= bundle({ entryPoint: path.join(process.cwd(), "src/index.jsx"), onProgress: (progress) => console.log("WEBPACK_BUNDLE_PROGRESS", progress) });
     const serveUrl = await serveUrlPromise;
 
     const composition = await selectComposition({
