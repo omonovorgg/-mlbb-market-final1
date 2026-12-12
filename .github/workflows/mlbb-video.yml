@@ -46,15 +46,15 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install yt-dlp edge-tts numpy pillow requests
 
-      - name: Download official MLBB match footage through public mirrors
-        run: python remotion-video/download_source.py
+      - name: Download real MLBB gameplay clips from public creator posts
+        run: python remotion-video/download_tiktok_assets.py
 
       - name: Cut seven gameplay scenes and create original sound bed
         run: python remotion-video/prepare_assets.py
 
       - name: Generate Uzbek male voice at zero ElevenLabs credits
         run: |
-          edge-tts --voice uz-UZ-SardorNeural --rate=-3% --file remotion-video/narration.txt --write-media remotion-video/public/voice.mp3
+          edge-tts --voice uz-UZ-SardorNeural --rate=+1% --file remotion-video/narration.txt --write-media remotion-video/public/voice.mp3
 
       - name: Install Remotion
         run: npm install --no-audit --no-fund --prefix remotion-video
@@ -114,5 +114,6 @@ jobs:
             remotion-video/out/render-report.json
             remotion-video/public/source-contact-sheet.jpg
             remotion-video/public/asset-report.json
+            remotion-video/public/attribution.txt
             remotion-video/narration.txt
           retention-days: 7
