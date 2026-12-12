@@ -1,0 +1,121 @@
+name: Build MLBB 4K video
+
+on:
+  push:
+    branches:
+      - mlbb-video-build
+    paths:
+      - 'remotion-video/**'
+      - '.github/workflows/mlbb-video.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mlbb-video-build
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: remotion-video/package.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install free media tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install yt-dlp edge-tts numpy pillow
+
+      - name: Download official MLBB match footage
+        working-directory: remotion-video
+        run: |
+          mkdir -p public
+          yt-dlp --no-playlist --force-ipv4 --extractor-args "youtube:player_client=android,web" --format "best[height<=720][ext=mp4]/best[height<=720]" --merge-output-format mp4 --retries 5 --fragment-retries 5 --output "public/source-match.%(ext)s" "https://www.youtube.com/watch?v=C7WFDFT-f2Y"
+
+      - name: Cut seven gameplay scenes and create original sound bed
+        run: python remotion-video/prepare_assets.py
+
+      - name: Generate Uzbek male voice at zero ElevenLabs credits
+        run: |
+          edge-tts --voice uz-UZ-SardorNeural --rate=-3% --file remotion-video/narration.txt --write-media remotion-video/public/voice.mp3
+
+      - name: Install Remotion
+        run: npm install --no-audit --no-fund --prefix remotion-video
+
+      - name: Install Remotion browser
+        working-directory: remotion-video
+        run: npx remotion browser ensure
+
+      - name: Render 4K 9:16 MP4 with Remotion
+        working-directory: remotion-video
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run render
+
+      - name: Verify final video metadata
+        run: |
+          python - <<'PY'
+          import json, subprocess, pathlib
+          p = pathlib.Path("remotion-video/out/MLBB_Explainer_4K.mp4")
+          if not p.exists() or p.stat().st_size < 5_000_000:
+              raise SystemExit("Render output missing or implausibly small")
+          data = json.loads(subprocess.check_output([
+              "ffprobe", "-v", "error", "-show_streams", "-show_format",
+              "-of", "json", str(p)
+          ], text=True))
+          video = next((s for s in data["streams"] if s.get("codec_type") == "video"), None)
+          audio = next((s for s in data["streams"] if s.get("codec_type") == "audio"), None)
+          duration = float(data["format"]["duration"])
+          assert video, "No video stream"
+          assert audio, "No audio stream"
+          assert (video.get("width"), video.get("height")) == (2160, 3840), video
+          assert video.get("r_frame_rate") == "30/1", video
+          assert abs(duration - 78.0) <= 0.20, duration
+          report = {
+              "file": str(p),
+              "bytes": p.stat().st_size,
+              "duration_seconds": duration,
+              "width": video["width"],
+              "height": video["height"],
+              "fps": video["r_frame_rate"],
+              "video_codec": video["codec_name"],
+              "audio_codec": audio["codec_name"],
+              "audio_channels": audio.get("channels"),
+          }
+          pathlib.Path("remotion-video/out/render-report.json").write_text(
+              json.dumps(report, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload verified video and audit assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlbb-4k-video
+          path: |
+            remotion-video/out/MLBB_Explainer_4K.mp4
+            remotion-video/out/render-report.json
+            remotion-video/public/source-contact-sheet.jpg
+            remotion-video/public/asset-report.json
+            remotion-video/narration.txt
+          retention-days: 7
