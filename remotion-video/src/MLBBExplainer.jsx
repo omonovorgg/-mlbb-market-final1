@@ -267,7 +267,10 @@ const SceneOutro = () => {
         <div style={{fontSize: 82, color: COLORS.gold, fontWeight: 950, letterSpacing: 2}}>IZOHGA YOZ!</div>
         <div style={{fontSize: 40, color: COLORS.muted, marginTop: 30}}>XARITA • FARM • JAMOA • HIMOYA</div>
       </Card>
-      <div style={{position: 'absolute', top: 3520, left: 200, right: 200, textAlign: 'center', fontSize: 20, color: '#8294AD'}}>Gameplay source: MLBB Official — “Aspirants Unite” (12 Oct 2026)</div>
+      <div style={{position: 'absolute', top: 3480, left: 150, right: 150, textAlign: 'center', fontSize: 22, lineHeight: 1.5, color: '#A6B7D0'}}>
+        Gameplay manbalari: @zaiba5186 • @gangga.tede • @tatsuyamlbb
+        <br />@aldi.starlla.12 • @tpaing30
+      </div>
     </Frame>
   );
 };
