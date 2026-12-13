@@ -268,8 +268,7 @@ const SceneOutro = () => {
         <div style={{fontSize: 40, color: COLORS.muted, marginTop: 30}}>XARITA • FARM • JAMOA • HIMOYA</div>
       </Card>
       <div style={{position: 'absolute', top: 3480, left: 150, right: 150, textAlign: 'center', fontSize: 22, lineHeight: 1.5, color: '#A6B7D0'}}>
-        Gameplay manbalari: @zaiba5186 • @gangga.tede • @tatsuyamlbb
-        <br />@aldi.starlla.12 • @tpaing30
+        Gameplay manbalari: @aldi.starlla.12 • @tatsuyamlbb
       </div>
     </Frame>
   );
