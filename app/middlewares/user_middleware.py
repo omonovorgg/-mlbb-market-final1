@@ -12,9 +12,21 @@ class UserMiddleware(BaseMiddleware):
     async def __call__(self, handler, event: TelegramObject, data: Dict[str, Any]) -> Any:
         # Restore original reply-keyboard text before exact router filters run.
         if isinstance(event, Update):
-            incoming = event.message or event.edited_message
-            if incoming is not None and incoming.text is not None:
-                incoming.text = restore_button_text(incoming.chat.id, incoming.text)
+            # Telegram's aiogram Message/Update models are frozen. Replace the
+            # nested Message with a copied instance instead of assigning to
+            # incoming.text, which raises Pydantic frozen_instance on every update.
+            incoming_field = (
+                "message" if event.message is not None
+                else "edited_message" if event.edited_message is not None
+                else None
+            )
+            if incoming_field is not None:
+                incoming = getattr(event, incoming_field)
+                if incoming is not None and incoming.text is not None:
+                    restored_text = restore_button_text(incoming.chat.id, incoming.text)
+                    if restored_text != incoming.text:
+                        restored_message = incoming.model_copy(update={"text": restored_text})
+                        object.__setattr__(event, incoming_field, restored_message)
 
         user = data.get("event_from_user")
         if user is not None and not user.is_bot:
