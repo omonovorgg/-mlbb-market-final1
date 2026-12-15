@@ -20,6 +20,7 @@ from app.services.listing_service import listing_service
 from app.services.payment_service import payment_service
 from app.services.settings_service import settings_service
 from app.miniapp_api import register_miniapp_routes
+from app.utils.premium_emoji import PremiumEmojiMiddleware, set_channel_ids
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -116,12 +117,15 @@ async def main():
         token=config.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
+    # Central Premium Custom Emoji conversion for outgoing messages and keyboards.
+    bot.session.middleware.register(PremiumEmojiMiddleware())
+
     bot_identity = await bot.get_me()
     config.bot_username = bot_identity.username or ""
     # Keep Mini App beside the message input, not in the reply keyboard.
     await bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
-            text="MARKET APP 🚀",
+            text="MARKET APP",
             web_app=WebAppInfo(url=config.webapp_url),
         )
     )
@@ -129,6 +133,7 @@ async def main():
 
     channel_service.set_bot(bot)
     cid = await settings_service.get_int("channel_id", config.channel_id)
+    set_channel_ids(cid)
     await channel_service.update_channel_id(cid)
     channel_buttons_sync_task = asyncio.create_task(
         channel_service.sync_existing_listing_buttons()
