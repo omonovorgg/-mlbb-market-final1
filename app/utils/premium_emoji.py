@@ -14,6 +14,21 @@ from aiogram.methods import TelegramMethod
 from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 logger = logging.getLogger(__name__)
+
+# Curated, non-repeating Premium Custom Emoji icons for the main marketplace menu.
+# IDs are sourced from app/data/premium_emoji_map.json.
+_MAIN_MENU_PREMIUM_ICONS: dict[str, str] = {
+    "E'LON BERISH": "5226945370684140473",
+    "AKKAUNTLAR QIDIRISH": "5467583879948803288",
+    "E'LONLARIM": "5377599075237502153",
+    "TOP E'LONLAR": "5458799228719472718",
+    "BALANS": "5274182275704039686",
+    "SOTUVCHINI TEKSHIRISH": "5427009714745517609",
+    "PROFIL": "5470060791883374114",
+    "QOIDALAR": "5454096630372379732",
+    "YORDAM": "5237732550415233929",
+    "ADMIN PANEL": "5350396951407895212",
+}
 _MAP_PATH = Path(__file__).resolve().parents[1] / "data" / "premium_emoji_map.json"
 _VS = {"\ufe0e", "\ufe0f"}
 _ZWJ = "\u200d"
@@ -230,6 +245,8 @@ def _transform_keyboard(markup: Any, chat_id: Any = None) -> dict[str, str] | No
             if not isinstance(original, str):
                 continue
             clean, custom_id = _strip_button_emoji(original)
+            # Main-menu labels use curated semantic icons instead of the generic fallback.
+            custom_id = _MAIN_MENU_PREMIUM_ICONS.get(clean, custom_id)
             if clean != original:
                 button.text = clean
             if custom_id and not channel_target:
