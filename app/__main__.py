@@ -18,6 +18,7 @@ from app.middlewares import UserMiddleware, ThrottleMiddleware
 from app.services.channel_service import channel_service
 from app.services.listing_service import listing_service
 from app.services.payment_service import payment_service
+from app.services.giveaway_service import giveaway_service
 from app.services.settings_service import settings_service
 from app.miniapp_api import register_miniapp_routes
 from app.utils.premium_emoji import PremiumEmojiMiddleware, set_channel_ids
@@ -135,6 +136,12 @@ async def main():
     cid = await settings_service.get_int("channel_id", config.channel_id)
     set_channel_ids(cid)
     await channel_service.update_channel_id(cid)
+
+    # Bring the existing giveaway post button in sync with the committed DB total.
+    active_giveaway = await giveaway_service.get_active()
+    if active_giveaway:
+        await giveaway_service.refresh_channel_button(bot, active_giveaway)
+
     channel_buttons_sync_task = asyncio.create_task(
         channel_service.sync_existing_listing_buttons()
     )

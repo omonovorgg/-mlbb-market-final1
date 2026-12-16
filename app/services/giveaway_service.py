@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from typing import Optional
@@ -11,12 +12,15 @@ from app.database.repository import GiveawayRepo
 
 logger = logging.getLogger(__name__)
 
+# Serialize button refreshes per giveaway to prevent an older count overwriting a newer one.
+_GIVEAWAY_REFRESH_LOCKS: dict[int, asyncio.Lock] = {}
+
 
 def giveaway_kb(participant_count: int, bot_username: str = "", giveaway_id: int = 0, joined: bool = False) -> InlineKeyboardMarkup:
     url = f"https://t.me/{bot_username}?start=gw_{giveaway_id}" if bot_username else "https://t.me/"
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(
-            text=f"🎁 QATNASHISH ({participant_count:04d})",
+            text=f"🎁 QATNASHISH ({participant_count})",
             url=url
         )
     ]])
@@ -96,17 +100,33 @@ class GiveawayService:
             await session.commit()
             return added, count, giveaway
 
-    async def refresh_channel_button(self, bot: Bot, giveaway: Giveaway, count: int) -> None:
+    async def refresh_channel_button(self, bot: Bot, giveaway: Giveaway, count: int | None = None) -> None:
         if not giveaway.target_channel_id or not giveaway.post_message_id:
             return
-        try:
-            await bot.edit_message_reply_markup(
-                chat_id=int(giveaway.target_channel_id),
-                message_id=giveaway.post_message_id,
-                reply_markup=giveaway_kb(count, (await bot.get_me()).username or "", giveaway.id),
-            )
-        except Exception:
-            logger.exception("Could not update giveaway channel button")
+
+        # Always read the committed total again. A join callback may have waited
+        # behind another callback; its passed count can already be stale.
+        lock = _GIVEAWAY_REFRESH_LOCKS.setdefault(giveaway.id, asyncio.Lock())
+        async with lock:
+            latest_count = await self.participant_count(giveaway.id)
+            try:
+                username = (await bot.get_me()).username or ""
+                await bot.edit_message_reply_markup(
+                    chat_id=int(giveaway.target_channel_id),
+                    message_id=giveaway.post_message_id,
+                    reply_markup=giveaway_kb(latest_count, username, giveaway.id),
+                )
+                logger.info(
+                    "Giveaway #%s channel button updated: %s participants",
+                    giveaway.id,
+                    latest_count,
+                )
+            except Exception:
+                logger.exception(
+                    "Could not update giveaway #%s channel button (latest count: %s)",
+                    giveaway.id,
+                    latest_count,
+                )
 
 
 giveaway_service = GiveawayService()
