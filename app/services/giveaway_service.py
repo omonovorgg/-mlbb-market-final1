@@ -130,7 +130,31 @@ class GiveawayService:
                     giveaway.id,
                     latest_count,
                 )
-            except Exception:
+            except Exception as exc:
+                # The saved channel message may have been deleted manually.
+                # Only in that specific case publish one replacement and persist
+                # its new message_id; never duplicate posts for other Telegram errors.
+                if "message to edit not found" in str(exc).lower():
+                    logger.warning(
+                        "Giveaway #%s stored post %s no longer exists; publishing replacement",
+                        giveaway.id,
+                        giveaway.post_message_id,
+                    )
+                    try:
+                        new_message_id = await self.publish(bot, giveaway)
+                        logger.info(
+                            "Giveaway #%s replacement post published: message_id=%s, participants=%s",
+                            giveaway.id,
+                            new_message_id,
+                            latest_count,
+                        )
+                        return
+                    except Exception:
+                        logger.exception(
+                            "Could not republish giveaway #%s after stale message_id",
+                            giveaway.id,
+                        )
+                        return
                 logger.exception(
                     "Could not update giveaway #%s channel button (latest count: %s)",
                     giveaway.id,
