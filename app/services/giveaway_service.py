@@ -100,6 +100,15 @@ class GiveawayService:
             await session.commit()
             return added, count, giveaway
 
+    async def sync_active_channel_button(self, bot: Bot) -> None:
+        """Best-effort startup sync; never block webhook startup on Telegram API."""
+        try:
+            giveaway = await self.get_active()
+            if giveaway:
+                await self.refresh_channel_button(bot, giveaway)
+        except Exception:
+            logger.exception("Could not sync active giveaway participant button on startup")
+
     async def refresh_channel_button(self, bot: Bot, giveaway: Giveaway, count: int | None = None) -> None:
         if not giveaway.target_channel_id or not giveaway.post_message_id:
             return

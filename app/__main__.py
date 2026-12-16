@@ -138,10 +138,9 @@ async def main():
     await channel_service.update_channel_id(cid)
 
     # Bring the existing giveaway post button in sync with the committed DB total.
-    active_giveaway = await giveaway_service.get_active()
-    if active_giveaway:
-        await giveaway_service.refresh_channel_button(bot, active_giveaway)
-
+    giveaway_button_sync_task = asyncio.create_task(
+        giveaway_service.sync_active_channel_button(bot)
+    )
     channel_buttons_sync_task = asyncio.create_task(
         channel_service.sync_existing_listing_buttons()
     )
@@ -204,6 +203,11 @@ async def main():
     finally:
         task.cancel()
         keep_alive_task.cancel()
+        giveaway_button_sync_task.cancel()
+        try:
+            await giveaway_button_sync_task
+        except asyncio.CancelledError:
+            pass
         try:
             await task
         except asyncio.CancelledError:
